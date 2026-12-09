@@ -25,7 +25,10 @@ prep() {
   esac
   sleep 1.5
 }
+front() { osascript -e 'tell application "System Events" to get bundle identifier of first process whose frontmost is true'; }
 cleanup() {
+  # Never send close keys to anything but the app under test.
+  [ "$(front)" = "$B" ] || { echo "cleanup skipped: front app is $(front)"; return; }
   case $APP in
     textedit) osascript -e 'tell application "TextEdit" to close front document saving no' >/dev/null ;;
     ardia|zen) osascript -e 'tell application "System Events" to keystroke "w" using command down' ;;

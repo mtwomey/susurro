@@ -9,8 +9,22 @@ let chunks = Int(CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : "1
 func front() -> String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
 guard front() == bundle else { print("ABORT frontmost=\(front() ?? "-")"); exit(2) }
 var ref: CFTypeRef?
-guard AXUIElementCopyAttributeValue(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute as CFString, &ref) == .success else { print("ABORT no focus"); exit(2) }
+if let app = NSWorkspace.shared.frontmostApplication {
+    // Chromium/Electron only expose the focused element once asked to.
+    let el = AXUIElementCreateApplication(app.processIdentifier)
+    AXUIElementSetAttributeValue(el, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+    usleep(300_000)
+}
+let appEl = AXUIElementCreateApplication(NSWorkspace.shared.frontmostApplication!.processIdentifier)
+var focusErr = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &ref)
+for _ in 0..<10 where focusErr != .success { usleep(200_000); focusErr = AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &ref) }
+guard focusErr == .success else { print("ABORT no focus err=\(focusErr.rawValue)"); exit(2) }
 let field = ref as! AXUIElement
+var roleRef: CFTypeRef?
+AXUIElementCopyAttributeValue(field, kAXRoleAttribute as CFString, &roleRef)
+guard (roleRef as? String) == "AXTextArea" else { print("ABORT focused role=\((roleRef as? String) ?? "-") (need a scratch AXTextArea)"); exit(2) }
+var v0: CFTypeRef?; AXUIElementCopyAttributeValue(field, kAXValueAttribute as CFString, &v0)
+guard ((v0 as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { print("ABORT field not empty"); exit(2) }
 final class Sink: PieceSink {
     let src = CGEventSource(stateID: .combinedSessionState); let field: AXUIElement; var aborted = false
     init(_ f: AXUIElement) { field = f }
@@ -43,4 +57,5 @@ usleep(500_000)
 var v: CFTypeRef?; AXUIElementCopyAttributeValue(field, kAXValueAttribute as CFString, &v)
 let got = (v as? String) ?? ""
 let ok = got.trimmingCharacters(in: .whitespacesAndNewlines) == expected.trimmingCharacters(in: .whitespacesAndNewlines)
+if !ok { print("  got: " + String(got.prefix(300)).debugDescription) }
 print("mode=\(mode) app=\(bundle) chunks=\(chunks) chars=\(expected.utf16.count) got=\(got.utf16.count) match=\(ok) restored=\(restored) unresolved=\(unresolved)")
