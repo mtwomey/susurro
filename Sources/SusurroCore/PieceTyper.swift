@@ -87,6 +87,14 @@ public enum PieceTyper {
                 if units > 0 && units + n > maxUTF16 {
                     out.append(.text(current)); current = ""; units = 0
                 }
+                // BEA-920: Herdr (GPUI) drops a whole multi-character event
+                // whose text starts with a space; a lone " " event arrives.
+                // A piece never starts with whitespace unless it is that
+                // single character on its own.
+                if units == 0 && ch.isWhitespace {
+                    out.append(.text(String(ch)))
+                    continue
+                }
                 current.append(ch); units += n
             }
             if !current.isEmpty { out.append(.text(current)) }
