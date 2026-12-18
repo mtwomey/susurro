@@ -67,7 +67,8 @@ final class DictationController {
         // Transcript side of the dictation (BEA-664, R2): the same pipeline
         // susurro-cli runs, so the eval harness exercises this code.
         let pipeline = DictationPipeline(engine: engine, postProcessor: postProcessor,
-                                         cleaner: settings.llmCleanupEnabled ? self.cleaner() : nil)
+                                         cleaner: settings.llmCleanupEnabled ? self.cleaner() : nil,
+                                         formatNumbers: settings.formatNumbers)
         // Text handling (BEA-648): read the focused field through
         // Accessibility while the engine transcribes; capped at 250 ms.
         // Smart Spacing is the stage's master toggle — off means no read and

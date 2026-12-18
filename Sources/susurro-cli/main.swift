@@ -40,6 +40,7 @@ let usage = """
 usage: susurro-cli [--post] <model.bin | parakeet-model-dir> <audio-file> [audio-file...]
        susurro-cli [--post] --engine whisper|parakeet|cohere [--model <path>] <audio-file> [audio-file...]
          cohere only: [--language en|auto|<code>] (default en) [--mode clean|verbatim] (default clean)
+         [--no-format-numbers] (the app's Format Numbers toggle off; BEA-939)
        susurro-cli --xjoin [--gap <s>] --engine parakeet <dictation1> <dictation2> [...]
          (consecutive separate dictations into one field, BEA-677; prints JSON)
 """
@@ -52,12 +53,14 @@ var minPause: Double?
 var engineKind: EngineKind?
 var modelPath: String?
 var cohereOptions = CohereOptions.default
+var formatNumbers = true
 var positional: [String] = []
 var it = CommandLine.arguments.dropFirst().makeIterator()
 while let a = it.next() {
     switch a {
     case "--post": post = true
     case "--handsfree": handsFree = true
+    case "--no-format-numbers": formatNumbers = false
     case "--xjoin": xJoin = true
     case "--gap":
         guard let v = it.next(), let d = Double(v) else { errPrint(usage); exit(1) }
@@ -153,7 +156,7 @@ do {
         .appendingPathComponent("susurro-cli-\(UUID().uuidString)/rules.json"))
     // The app's own pipeline (BEA-664): no LLM cleaner, so output stays
     // deterministic and comparable across runs.
-    let pipeline = DictationPipeline(engine: engine, postProcessor: processor)
+    let pipeline = DictationPipeline(engine: engine, postProcessor: processor, formatNumbers: formatNumbers)
     if xJoin {
         // Mirrors AppDelegate's push-to-talk insert path for separate
         // dictations into one untouched field: text stage with the field's

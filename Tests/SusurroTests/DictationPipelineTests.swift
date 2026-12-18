@@ -18,7 +18,7 @@ final class FakeEngine: TranscriptionEngine, @unchecked Sendable {
     }
 }
 
-private func freshRules() -> PostProcessor {
+func freshRules() -> PostProcessor {
     PostProcessor(userRulesURL: FileManager.default.temporaryDirectory
         .appendingPathComponent("susurro-test-\(UUID().uuidString)/rules.json"))
 }

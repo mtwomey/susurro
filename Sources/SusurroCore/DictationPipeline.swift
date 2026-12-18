@@ -15,11 +15,22 @@ public struct DictationPipeline: Sendable {
     /// Optional LLM cleanup; applied to a dictation's own text only, never to
     /// joint clips (which are read for punctuation at the join alone).
     public let cleaner: (any TextCleaning)?
+    /// The "Format Numbers" toggle (BEA-939). The stage itself only runs for
+    /// engines where `NumberFormatting.isDefaultOn` (Cohere today).
+    public let formatNumbers: Bool
 
-    public init(engine: any TranscriptionEngine, postProcessor: PostProcessor, cleaner: (any TextCleaning)? = nil) {
+    public init(engine: any TranscriptionEngine, postProcessor: PostProcessor, cleaner: (any TextCleaning)? = nil,
+                formatNumbers: Bool = true) {
         self.engine = engine
         self.postProcessor = postProcessor
         self.cleaner = cleaner
+        self.formatNumbers = formatNumbers
+    }
+
+    /// TranscriptFilter, then the number-formatting stage.
+    func filterAndFormat(_ transcript: String) -> String {
+        let filtered = TranscriptFilter.stripHallucinations(transcript, engine: engine.kind)
+        return NumberFormatting.apply(filtered, engine: engine.kind, enabled: formatNumbers)
     }
 
     // MARK: - Text
@@ -28,14 +39,14 @@ public struct DictationPipeline: Sendable {
     /// sentence case (the pre-insert text stage decides case from what
     /// precedes the cursor). Empty after filtering → "".
     public func clean(_ transcript: String) -> String {
-        let filtered = TranscriptFilter.stripHallucinations(transcript, engine: engine.kind)
+        let filtered = filterAndFormat(transcript)
         return filtered.isEmpty ? "" : postProcessor.process(filtered, applySentenceCase: false)
     }
 
     /// The standalone `--post` form: filter + PostProcessor with sentence
     /// case, as the A/B harness has always printed it.
     public func postProcessed(_ transcript: String) -> String {
-        let filtered = TranscriptFilter.stripHallucinations(transcript, engine: engine.kind)
+        let filtered = filterAndFormat(transcript)
         return filtered.isEmpty ? "" : postProcessor.process(filtered)
     }
 

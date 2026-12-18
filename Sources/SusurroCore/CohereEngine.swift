@@ -110,15 +110,13 @@ public final class CohereEngine: TranscriptionEngine, @unchecked Sendable {
         let mode = options.fluidMode
         lock.lock()
         defer { lock.unlock() }
-        let text = try Self.runBlocking {
+        return try Self.runBlocking {
             // transcribeLong handles > 35 s audio (hands-free segments) and
             // defers to a single window for push-to-talk lengths.
             try await box.pipeline.transcribeLong(
                 audio: samples, models: box.models, language: language, transcriptMode: mode
             ).text
         }.trimmingCharacters(in: .whitespacesAndNewlines)
-        // BEA-939: times, dates and digit strings as Parakeet writes them.
-        return CohereNumberRules.apply(text)
     }
 
     // MARK: - Silence gate (BEA-935)
