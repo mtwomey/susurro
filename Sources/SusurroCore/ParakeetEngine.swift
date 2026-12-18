@@ -48,8 +48,9 @@ public final class ParakeetEngine: TranscriptionEngine, @unchecked Sendable {
         }
         manager = try Self.runBlocking {
             let models = try await AsrModels.load(from: modelDirectory, version: .v2)
+            // FluidAudio 0.18: initialize(models:) became loadModels(_:).
             let manager = AsrManager(config: .default)
-            try await manager.initialize(models: models)
+            try await manager.loadModels(models)
             return ManagerBox(manager)
         }
     }
@@ -80,7 +81,10 @@ public final class ParakeetEngine: TranscriptionEngine, @unchecked Sendable {
         defer { lock.unlock() }
         let pass: ([Float]) throws -> String = { input in
             try Self.runBlocking {
-                try await manager.value.transcribe(input, source: .microphone).text
+                // FluidAudio 0.18 dropped `source:`; the caller owns the TDT
+                // decoder state. A fresh state per utterance = 0.9.1 behaviour.
+                var state = TdtDecoderState.make()
+                return try await manager.value.transcribe(input, decoderState: &state).text
             }.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let pad = Self.trailingPad(for: samples.count)
