@@ -14,6 +14,9 @@ public enum EngineKind: String, Sendable, Equatable, CaseIterable {
     /// FluidAudio Parakeet TDT: a directory of Core ML `.mlmodelc` bundles
     /// plus a vocabulary file. Apple Silicon only.
     case parakeet
+    /// FluidAudio Cohere Transcribe 2.0 Nano: Core ML directory (q8 encoder
+    /// + decoder + vocab). Apple Silicon only. Opt-in (BEA-934).
+    case cohere
 
     /// Everything engine-specific the app, CLI and model manager need.
     public var descriptor: EngineDescriptor {
@@ -41,6 +44,20 @@ public enum EngineKind: String, Sendable, Equatable, CaseIterable {
                 extraLookupPaths: ["FluidAudio/Models/parakeet-tdt-0.6b-v2-coreml",
                                    "FluidAudio/Models/parakeet-tdt-0.6b-v2"],
                 load: { path in try ParakeetEngine(modelDirectory: URL(fileURLWithPath: path, isDirectory: true)) })
+        case .cohere:
+            EngineDescriptor(
+                menuSectionTitle: "Cohere Transcribe (Apple Silicon)",
+                capabilities: EngineCapabilities(
+                    artifact: .directory, requiresAppleSilicon: true,
+                    emitsPunctuation: true, doesITN: false, supportsPrompt: false,
+                    streaming: false, emitsBracketTokens: false),
+                defaultModelID: "cohere-transcribe-2-nano",
+                extraLookupPaths: [],
+                // Language / transcript mode come from the persisted settings.
+                load: { path in
+                    try CohereEngine(modelDirectory: URL(fileURLWithPath: path, isDirectory: true),
+                                     options: Settings().cohereOptions)
+                })
         }
     }
 

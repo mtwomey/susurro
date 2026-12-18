@@ -55,7 +55,7 @@ import Testing
 
     @Test func menuSectionsGroupByEngine() {
         let arm = ModelManager.menuSections(appleSilicon: true)
-        #expect(arm.map(\.engine) == [.whisper, .parakeet])
+        #expect(arm.map(\.engine) == [.whisper, .parakeet, .cohere])
         #expect(arm[0].models.map(\.id) == ["tiny.en", "base.en", "small.en", "medium.en", "large-v3-turbo"])
         #expect(arm[1].models.map(\.id) == [ModelManager.parakeetV2ID])
         // Intel: no empty Parakeet section.
