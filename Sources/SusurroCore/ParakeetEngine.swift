@@ -43,11 +43,21 @@ public final class ParakeetEngine: TranscriptionEngine, @unchecked Sendable {
         // AsrModels.load(from:) silently re-downloads (~450 MB) when files are
         // missing. A broken model directory must fail the load instead
         // ("Model load failed"); downloading is ModelManager's job.
-        guard AsrModels.modelsExist(at: modelDirectory, version: .v2) else {
+        //
+        // FluidAudio 0.18 resolves modelsExist/load against
+        // parent + Repo.folderName, which now strips "-coreml"
+        // ("parakeet-tdt-0.6b-v2"), so both miss Susurro's existing
+        // "parakeet-tdt-0.6b-v2-coreml" folder and load() would re-download.
+        // Check the files here and load this exact directory via loadLocal.
+        let required = ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc",
+                        "JointDecision.mlmodelc", "parakeet_vocab.json"]
+        guard required.allSatisfy({
+            FileManager.default.fileExists(atPath: modelDirectory.appendingPathComponent($0).path)
+        }) else {
             throw ParakeetEngineError.modelFilesMissing(modelDirectory.path)
         }
         manager = try Self.runBlocking {
-            let models = try await AsrModels.load(from: modelDirectory, version: .v2)
+            let models = try AsrModels.loadLocal(from: modelDirectory, version: .v2)
             // FluidAudio 0.18: initialize(models:) became loadModels(_:).
             let manager = AsrManager(config: .default)
             try await manager.loadModels(models)
