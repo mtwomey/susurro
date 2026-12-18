@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""A/B accuracy + latency harness: whisper vs Parakeet over the fixture corpus (BEA-637).
+"""A/B accuracy + latency harness: whisper vs Parakeet vs Cohere over the fixture corpus (BEA-637, BEA-934).
 
 Usage: scripts/ab_engines.py [--cli .build/release/susurro-cli] [--refs Fixtures/ab/references.tsv]
+                             [--engines whisper,parakeet,cohere] [--model cohere=<dir>]
+                             [--cohere-language en|auto] [--cohere-mode clean|verbatim]
+
+Engines without a downloaded app model can be pointed at a directory with
+--model <engine>=<path> (repeatable).
 
 Runs `susurro-cli --engine <e>` once per engine over every clip in the
 references file (resolved against Fixtures/ then Fixtures/ab/), then prints a
@@ -31,8 +36,8 @@ def edits(ref, hyp):
             prev, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, prev + (r != h))
     return d[-1]
 
-def run(cli, engine, clips):
-    p = subprocess.run([cli, "--engine", engine] + clips, capture_output=True, text=True)
+def run(cli, engine, clips, extra=()):
+    p = subprocess.run([cli, "--engine", engine, *extra] + clips, capture_output=True, text=True)
     if p.returncode:
         sys.exit(f"{engine} failed: {p.stderr}")
     m = re.search(r"loaded in ([\d.]+)s", p.stderr)
@@ -50,8 +55,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cli", default=os.path.join(ROOT, ".build/release/susurro-cli"))
     ap.add_argument("--refs", default=os.path.join(ROOT, "Fixtures/ab/references.tsv"))
-    ap.add_argument("--engines", default="whisper,parakeet")
+    ap.add_argument("--engines", default="whisper,parakeet,cohere")
+    ap.add_argument("--model", action="append", default=[], help="engine=path override")
+    ap.add_argument("--cohere-language", default="en")
+    ap.add_argument("--cohere-mode", default="clean")
     a = ap.parse_args()
+    models = dict(m.split("=", 1) for m in a.model)
     refs = []
     for line in open(a.refs):
         if line.startswith("#") or not line.strip():
@@ -61,7 +70,12 @@ def main():
         refs.append((name, path, text))
     clips = [p for _, p, _ in refs]
     engines = a.engines.split(",")
-    res = {e: run(a.cli, e, clips) for e in engines}
+    def extra(e):
+        x = ["--model", models[e]] if e in models else []
+        if e == "cohere":
+            x += ["--language", a.cohere_language, "--mode", a.cohere_mode]
+        return x
+    res = {e: run(a.cli, e, clips, extra(e)) for e in engines}
 
     print("| clip | words | " + " | ".join(f"{e} WER" for e in engines) + " |")
     print("|---|---|" + "---|" * len(engines))

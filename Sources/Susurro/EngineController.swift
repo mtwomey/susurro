@@ -78,7 +78,7 @@ final class EngineController {
             guard let self, generation == self.generation, self.engine == nil,
                   self.state == .loading else { return }
             self.toast.show(
-                "Loading \(modelName)… the first load after install can take ~20 s",
+                "Loading \(modelName)… the first load after install can take ~\(kind == .cohere ? 30 : 20) s",
                 seconds: 6
             )
         }

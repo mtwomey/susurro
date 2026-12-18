@@ -36,7 +36,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     dependencies: [
         // Parakeet TDT (Core ML) speech-to-text engine — see docs/history/PARAKEET_PLAN.md
-        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.9.1"),
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7"),
     ],
     targets: [
         // C shim exposing whisper.h to Swift

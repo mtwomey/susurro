@@ -21,8 +21,8 @@ investigated-and-rejected alternatives). Live design notes:
 
 Single-process macOS menu bar app (Swift 6, strict concurrency, SwiftPM — no
 Xcode project). Hold a key → record mic to memory → transcribe in-process with
-the active engine (whisper.cpp, or NVIDIA Parakeet TDT v2 via FluidAudio/Core ML
-on Apple Silicon) → post-process text → pre-insert text handling (spacing and
+the active engine (whisper.cpp, or NVIDIA Parakeet TDT v2 / Cohere Transcribe 2.0
+Nano via FluidAudio/Core ML on Apple Silicon) → post-process text → pre-insert text handling (spacing and
 case from what precedes the cursor) → type into the focused app via CGEvents.
 Or latch the recording hands-free: it is cut at natural pauses and each piece
 is transcribed and typed while the user keeps talking.
@@ -36,7 +36,7 @@ Package.swift               SPM manifest; whisper linker flags defined once, sha
                             whisper -I/-L paths are absolute (#filePath root) and
                             mirrored into swiftSettings via -Xcc (needed once a
                             package dependency is present); FluidAudio pinned
-                            exact 0.9.1. Targets: CWhisper, SusurroCore, Susurro,
+                            exact 0.18.7 (BEA-933). Targets: CWhisper, SusurroCore, Susurro,
                             susurro-cli, SusurroTests
 .github/workflows/ci.yml    CI (review R5): macOS runner, cached whisper.cpp build,
                             swift build + swift test on PRs and main; no signing,
@@ -66,9 +66,14 @@ Sources/
                               downloads (checks modelsExist first); AsrManager is
                               non-Sendable, so NSLock + detached task/semaphore bridge
                               async → sync; pads <1 s buffers to 16,000 samples
+    CohereEngine.swift        Cohere Transcribe 2.0 Nano (q8) via FluidAudio
+                              CoherePipeline (TranscriptionEngine): language
+                              en|auto and transcript mode clean|verbatim from
+                              Settings at load; silence/short-clip gate (no
+                              hallucinated text); never downloads
     ModelManager.swift        model catalog (CatalogModel entries carry an EngineKind:
-                              5 whisper ggml files + Parakeet TDT v2 Core ML
-                              directory); HuggingFace download with progress
+                              5 whisper ggml files + Parakeet TDT v2 and Cohere
+                              Nano Core ML directories; repoSubfolder "q8"); HuggingFace download with progress
                               (FileDownloader; file vs per-entry directory download
                               chosen by the kind's `artifact` capability),
                               available() (hides requiresAppleSilicon kinds on
@@ -217,7 +222,8 @@ Sources/
                               (model load/download, sticky mic-denied), model menu
                               (sectioned by engine; size + note in every state),
                               key / latch / toggle actions
-    Alerts.swift              (R4) About (incl. Parakeet CC-BY-4.0 attribution) and
+    Alerts.swift              (R4) About (incl. Parakeet CC-BY-4.0 and Cohere
+                              Apache-2.0 attributions) and
                               Apple Intelligence instructions alerts
     DevHooks.swift            (R4) developer-only feed-a-WAV and context-probe hooks
                               (BEA-677); off unless DevFeedHook is set
@@ -248,12 +254,13 @@ Sources/
                               every menu item, indicators, and required permissions —
                               keep it in sync when menu items change
   susurro-cli/              transcription harness: susurro-cli <model.bin|parakeet-dir> <wav...>
-                              or --engine whisper|parakeet [--model <path>] <wav...>;
+                              or --engine whisper|parakeet|cohere [--model <path>]
+                              [--language auto|<code>] [--mode clean|verbatim] <wav...>;
                               --post prints raw<TAB>post-processed; hands-free join
                               replay. Runs the app's DictationPipeline (R2), so eval
                               output is the app's behaviour by construction; never
                               downloads
-scripts/ab_engines.py       whisper vs Parakeet WER/latency A/B over
+scripts/ab_engines.py       whisper vs Parakeet vs Cohere WER/latency A/B over
                             Fixtures/ab/references.tsv (raw engine output)
 scripts/handsfree_join_eval.py, xjoin_eval.py (+ xjoin_pairs.tsv)
                             hands-free / cross-dictation join evaluations via the CLI
@@ -500,6 +507,7 @@ on capabilities (`TranscriptFilter` on `emitsBracketTokens`, `ModelManager` on
 |---|---|---|---|---|
 | tiny.en, base.en, small.en, medium.en, large-v3-turbo | `.whisper` | single `ggml-*.bin` from `ggerganov/whisper.cpp` | 75 MB – 1.6 GB | `small.en` is the default; large-v3-turbo is multilingual |
 | parakeet-tdt-v2 | `.parakeet` | Core ML directory `parakeet-tdt-0.6b-v2-coreml/` from `FluidInference/parakeet-tdt-0.6b-v2-coreml` | 443 MB | English only; Apple Silicon only (`available()` hides it on Intel) |
+| cohere-transcribe-2-nano | `.cohere` | Core ML directory `cohere-transcribe-2.0-nano-coreml-q8/` from the `q8/` subfolder of `FluidInference/cohere-transcribe-2.0-nano-coreml` (encoder_v3, decoder_v4, vocab.json) | 528 MB | 14 languages; menu settings Language (English default / Auto-detect) and Transcript (Clean default / Verbatim), UserDefaults `cohereLanguage` / `cohereTranscriptMode`, changing one reloads Cohere if active; Apple Silicon only |
 
 - Parakeet downloads use Susurro's own `FileDownloader`, not FluidAudio's
   (which has no progress and compiles as part of "download"): list the HF repo
@@ -528,7 +536,11 @@ on capabilities (`TranscriptFilter` on `emitsBracketTokens`, `ModelManager` on
   drained`, `model swap: <kind> engine installed`. Tested with a
   deinit-tracking fake engine (`EngineSlotTests`).
 - First Parakeet load after download compiles Core ML (~20 s); later loads are
-  sub-second.
+  sub-second. First Cohere load compiles for ~30 s (M2 Pro; a toast says so);
+  the Cohere 2B is not offered (~31 s per call, 1.5–2.3 GB; COHERE_PLAN.md).
+- Cohere output keeps its own punctuation; `rules.json` still applies.
+  Clips that are too short or near-silent return no text (Cohere hallucinates
+  "Yeah." on silence); no custom vocabulary.
 - Parakeet does its own inverse text normalisation (numbers, currency, times,
   casing, punctuation) but keeps spoken triggers ("comma", "quote") literal, so
   `rules.json` still applies. Custom vocabulary is not supported on Parakeet
@@ -578,7 +590,7 @@ the key strings are the persisted names and never change.
 
 | What | Where |
 |---|---|
-| Models | `~/Library/Application Support/Susurro/models/*.bin` (whisper), `.../models/parakeet-tdt-0.6b-v2-coreml/` (Parakeet) |
+| Models | `~/Library/Application Support/Susurro/models/*.bin` (whisper), `.../models/parakeet-tdt-0.6b-v2-coreml/` (Parakeet), `.../models/cohere-transcribe-2.0-nano-coreml-q8/` (Cohere) |
 | Rules | `~/Library/Application Support/Susurro/rules.json` (created from DefaultRules on first run) |
 | Active model | UserDefaults `activeModelID` (default "small.en"; unknown/missing ids resolve to the default without rewriting the stored value) |
 | PTT key | UserDefaults `pttKeyID` (default rightOption) |

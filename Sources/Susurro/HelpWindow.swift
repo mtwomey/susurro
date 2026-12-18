@@ -55,6 +55,14 @@ final class HelpWindowController {
         only. The most accurate option, and faster than small.en. Hidden on \
         Intel Macs.
 
+        •  Cohere Transcribe (Apple Silicon only) — cohere-transcribe-2-nano, \
+        about 530 MB, 14 languages, the multilingual alternative to \
+        large-v3-turbo at a third of the download. Hidden on Intel Macs. Below it in the menu are its own \
+        settings: Language (English, the default, or Auto-detect for the \
+        other 13 languages) and Transcript (Clean, the default, which drops \
+        fillers like "um"; or Verbatim, which keeps them). Changing a setting \
+        reloads Cohere if it is the active model.
+
         Click an undownloaded model to download it; the entry shows the \
         percentage while it downloads. Susurro keeps using the current model \
         until the new one is ready, then switches to it automatically and \
@@ -125,8 +133,8 @@ final class HelpWindowController {
         heading("About Susurro")
         body("""
         Shows the installed version number, author, a link to the project \
-        on GitHub, and the licence credit for the NVIDIA Parakeet model \
-        (CC-BY-4.0). Its Licenses… button opens the full licence texts of \
+        on GitHub, and the licence credits for the NVIDIA Parakeet model \
+        (CC-BY-4.0) and the Cohere Transcribe model (Apache 2.0). Its Licenses… button opens the full licence texts of \
         the open-source components Susurro includes.
         """)
 
@@ -153,7 +161,8 @@ final class HelpWindowController {
         ready, an hourglass while a model loads, a down-arrow while one \
         downloads, and an exclamation mark if loading failed. The first \
         Parakeet load after install (and possibly after a macOS update) can take about 20 \
-        seconds while macOS compiles the model. If you press the key before \
+        seconds while macOS compiles the model; the first Cohere load takes \
+        about 30 seconds, and a notice tells you it is preparing. If you press the key before \
         it's ready, a notice tells you why nothing happened.
         """)
 

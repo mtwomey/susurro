@@ -18,6 +18,10 @@ public struct Settings: @unchecked Sendable {
         /// Owned by `ModelManager` (it keeps its own accessor); listed here so
         /// the whole defaults domain is visible in one place.
         public static let activeModelID = "activeModelID"
+        /// Cohere language: "en" (default when unset), another code, or "auto".
+        public static let cohereLanguage = "cohereLanguage"
+        /// Cohere transcript mode: "clean" (default when unset) or "verbatim".
+        public static let cohereTranscriptMode = "cohereTranscriptMode"
     }
 
     public let defaults: UserDefaults
@@ -53,6 +57,22 @@ public struct Settings: @unchecked Sendable {
     public var pttKeyID: String? {
         get { defaults.string(forKey: Key.pttKeyID) }
         nonmutating set { defaults.set(newValue, forKey: Key.pttKeyID) }
+    }
+
+    /// Cohere spoken language. Default English pinned; `.auto` detects.
+    public var cohereLanguage: CohereOptions.Language {
+        get { CohereOptions.Language(storageValue: defaults.string(forKey: Key.cohereLanguage)) }
+        nonmutating set { defaults.set(newValue.storageValue, forKey: Key.cohereLanguage) }
+    }
+
+    /// Cohere transcript mode. Default clean.
+    public var cohereTranscriptMode: CohereOptions.Mode {
+        get { defaults.string(forKey: Key.cohereTranscriptMode).flatMap(CohereOptions.Mode.init(rawValue:)) ?? .clean }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Key.cohereTranscriptMode) }
+    }
+
+    public var cohereOptions: CohereOptions {
+        CohereOptions(language: cohereLanguage, mode: cohereTranscriptMode)
     }
 
     /// Saved mode key id (cycles push-to-talk → hands-free → latch), nil when never chosen.

@@ -38,7 +38,8 @@ func errPrint(_ s: String) {
 
 let usage = """
 usage: susurro-cli [--post] <model.bin | parakeet-model-dir> <audio-file> [audio-file...]
-       susurro-cli [--post] --engine whisper|parakeet [--model <path>] <audio-file> [audio-file...]
+       susurro-cli [--post] --engine whisper|parakeet|cohere [--model <path>] <audio-file> [audio-file...]
+         cohere only: [--language en|auto|<code>] (default en) [--mode clean|verbatim] (default clean)
        susurro-cli --xjoin [--gap <s>] --engine parakeet <dictation1> <dictation2> [...]
          (consecutive separate dictations into one field, BEA-677; prints JSON)
 """
@@ -50,6 +51,7 @@ var handsFree = false   // --handsfree: segment each file like the app's hands-f
 var minPause: Double?
 var engineKind: EngineKind?
 var modelPath: String?
+var cohereOptions = CohereOptions.default
 var positional: [String] = []
 var it = CommandLine.arguments.dropFirst().makeIterator()
 while let a = it.next() {
@@ -72,6 +74,14 @@ while let a = it.next() {
     case "--model":
         guard let v = it.next() else { errPrint(usage); exit(1) }
         modelPath = v
+    case "--language":
+        guard let v = it.next() else { errPrint(usage); exit(1) }
+        cohereOptions.language = CohereOptions.Language(storageValue: v)
+    case "--mode":
+        guard let v = it.next(), let m = CohereOptions.Mode(rawValue: v) else {
+            errPrint("--mode must be clean or verbatim"); exit(1)
+        }
+        cohereOptions.mode = m
     case "-h", "--help": print(usage); exit(0)
     default: positional.append(a)
     }
@@ -124,7 +134,11 @@ func devPadded(_ samples: [Float]) -> [Float] {
 
 do {
     let loadStart = Date()
-    let loaded: any TranscriptionEngine = try TranscriptionEngines.load(modelPath: modelPath, engine: engineKind)
+    let kind = engineKind ?? TranscriptionEngines.kind(ofPath: modelPath)
+    // Cohere takes its language / mode from the flags, not the app's settings.
+    let loaded: any TranscriptionEngine = kind == .cohere
+        ? try CohereEngine(modelDirectory: URL(fileURLWithPath: modelPath, isDirectory: true), options: cohereOptions)
+        : try TranscriptionEngines.load(modelPath: modelPath, engine: engineKind)
     // Dev: SUSURRO_DEV_RECORD_RAW=<path> logs every raw engine transcript in
     // call order (one JSON line per input file) so golden tests can replay a
     // run with a scripted fake engine (BEA-664). Unset = no change.

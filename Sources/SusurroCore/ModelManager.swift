@@ -13,9 +13,13 @@ public struct CatalogModel: Sendable, Identifiable, Equatable {
     /// For directory models: the top-level entries that must all be present
     /// for the model to count as downloaded (and that the downloader fetches).
     public let requiredEntries: [String]
+    /// Subfolder of `repo` holding the entries ("q8" for Cohere), "" for the root.
+    public let repoSubfolder: String
 
     public init(id: String, engine: EngineKind, storageName: String, approxMB: Int,
-                note: String, repo: String, requiredEntries: [String] = []) {
+                note: String, repo: String, requiredEntries: [String] = [],
+                repoSubfolder: String = "") {
+        self.repoSubfolder = repoSubfolder
         self.id = id
         self.engine = engine
         self.storageName = storageName
@@ -49,9 +53,14 @@ public typealias WhisperModel = CatalogModel
 public final class ModelManager {
     public static let defaultModelID = "small.en"
     public static let parakeetV2ID = "parakeet-tdt-v2"
-    /// Must equal FluidAudio's `Repo.parakeetV2.folderName`: `AsrModels.load`
-    /// resolves files as `<parent>/<folderName>/...` (asserted in tests).
+    /// Existing users' folder name; never change it (re-download otherwise).
+    /// FluidAudio 0.18's own folder is "parakeet-tdt-0.6b-v2", but
+    /// ParakeetEngine loads this exact directory via `AsrModels.loadLocal`,
+    /// so the two names no longer need to match (BEA-933).
     public static let parakeetV2DirectoryName = "parakeet-tdt-0.6b-v2-coreml"
+    /// Cohere Transcribe 2.0 Nano, q8 Core ML (BEA-932 spike: GO; 2B no-go).
+    public static let cohereNanoID = "cohere-transcribe-2-nano"
+    public static let cohereNanoDirectoryName = "cohere-transcribe-2.0-nano-coreml-q8"
 
     public static let catalog: [CatalogModel] = [
         .whisper("tiny.en", "ggml-tiny.en.bin", 75, "fastest, roughest"),
@@ -65,6 +74,13 @@ public final class ModelManager {
             repo: "FluidInference/parakeet-tdt-0.6b-v2-coreml",
             requiredEntries: ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc",
                               "JointDecision.mlmodelc", "parakeet_vocab.json"]
+        ),
+        CatalogModel(
+            id: cohereNanoID, engine: .cohere, storageName: cohereNanoDirectoryName,
+            approxMB: 528, note: "14 languages, auto-detect, clean or verbatim",
+            repo: "FluidInference/cohere-transcribe-2.0-nano-coreml",
+            requiredEntries: CohereEngine.requiredEntries,
+            repoSubfolder: "q8"
         ),
     ]
 
@@ -93,6 +109,13 @@ public final class ModelManager {
     public static let parakeetAttribution = """
         Parakeet TDT 0.6B v2 speech model © NVIDIA, licensed under CC-BY-4.0 \
         (creativecommons.org/licenses/by/4.0). Core ML conversion by \
+        FluidInference; run via FluidAudio (Apache 2.0).
+        """
+
+    /// Apache-2.0 notice for the Cohere Transcribe 2.0 Nano weights (BEA-936).
+    public static let cohereAttribution = """
+        Cohere Transcribe 2.0 Nano speech model © Cohere, licensed under \
+        Apache 2.0 (apache.org/licenses/LICENSE-2.0). Core ML conversion by \
         FluidInference; run via FluidAudio (Apache 2.0).
         """
 
@@ -236,7 +259,7 @@ public final class ModelManager {
     /// hidden staging directory with byte-weighted progress, then rename it into
     /// place so a half-finished download never counts as `isDownloaded`.
     private func downloadDirectory(_ model: CatalogModel) async throws {
-        let files = try await Self.fetchRepoFiles(repo: model.repo)
+        let files = try await Self.fetchRepoFiles(repo: model.repo, subfolder: model.repoSubfolder)
         let wanted = Self.filesToDownload(files, requiredEntries: model.requiredEntries)
         guard Set(wanted.map { Self.topLevelEntry($0.path) }) == Set(model.requiredEntries) else {
             throw FileDownloader.DownloadError.incomplete
@@ -250,7 +273,8 @@ public final class ModelManager {
         var done: Int64 = 0
         let modelID = model.id
         for file in wanted {
-            guard let url = URL(string: "https://huggingface.co/\(model.repo)/resolve/main/\(file.path)")
+            let remotePath = model.repoSubfolder.isEmpty ? file.path : "\(model.repoSubfolder)/\(file.path)"
+            guard let url = URL(string: "https://huggingface.co/\(model.repo)/resolve/main/\(remotePath)")
             else { throw FileDownloader.DownloadError.incomplete }
             let base = done, size = file.size
             let temporary = try await FileDownloader().download(from: url) { [weak self] fraction in
@@ -296,14 +320,27 @@ public final class ModelManager {
             .sorted { $0.path < $1.path }
     }
 
-    static func fetchRepoFiles(repo: String) async throws -> [RepoFile] {
-        guard let url = URL(string: "https://huggingface.co/api/models/\(repo)/tree/main?recursive=true")
+    /// Repo files with paths relative to `subfolder` (the local layout).
+    static func fetchRepoFiles(repo: String, subfolder: String = "") async throws -> [RepoFile] {
+        let tree = subfolder.isEmpty ? "" : "/\(subfolder)"
+        guard let url = URL(string: "https://huggingface.co/api/models/\(repo)/tree/main\(tree)?recursive=true")
         else { throw FileDownloader.DownloadError.incomplete }
         let (data, response) = try await URLSession.shared.data(from: url)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw FileDownloader.DownloadError.badStatus(http.statusCode)
         }
-        return try JSONDecoder().decode([RepoFile].self, from: data)
+        let files = try JSONDecoder().decode([RepoFile].self, from: data)
+        return relativeTo(subfolder, files)
+    }
+
+    /// Strips `subfolder/` from each path; entries outside it are dropped.
+    static func relativeTo(_ subfolder: String, _ files: [RepoFile]) -> [RepoFile] {
+        guard !subfolder.isEmpty else { return files }
+        let prefix = subfolder + "/"
+        return files.compactMap { file in
+            guard file.path.hasPrefix(prefix) else { return nil }
+            return RepoFile(type: file.type, path: String(file.path.dropFirst(prefix.count)), size: file.size)
+        }
     }
 }
 
