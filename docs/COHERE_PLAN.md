@@ -1,7 +1,14 @@
-# Cohere Transcribe 2 — feasibility spike (BEA-932 + BEA-925, parent BEA-924)
+# Cohere Transcribe 2 — spike and as-built (BEA-932..936, parent BEA-924)
+
+As-built (BEA-936): shipped as the optional catalog model `cohere-transcribe-2-nano` (Nano q8,
+528 MB, Apple Silicon only) on FluidAudio 0.18.7. Menu settings Language (English default /
+Auto-detect) and Transcript (Clean default / Verbatim); first load ~30 s with a toast; Whisper
+small.en stays the default and existing `activeModelID` is untouched. Help, About (Apache-2.0
+credit), README, ARCHITECTURE and Support/ThirdPartyNotices.txt are updated; the notices now also
+carry the code FluidAudio 0.18 links in (NemoTextProcessing, TTS text frontends). See section 8.
 
 Status: **DONE — GO for Cohere 2.0 Nano q8 via FluidAudio `CoherePipeline`** as an opt-in
-engine; Parakeet v2 stays the default. Nano f16 gives no gain over q8. **The 2B does not ship**:
+engine; Whisper small.en stays the default. Nano f16 gives no gain over q8. **The 2B does not ship**:
 measured ~32 s per call on a 2.6 s clip and 1.5-2.3 GB RSS on this machine. Host: M2 Pro, 16 GB, macOS 26.6.2.
 
 Harness (outside the repo): `~/Git_Repos/susurro-cohere-spike` — `base.py` (Whisper/Parakeet via
@@ -176,3 +183,16 @@ Forced cut (14 s run-on sentence, no pause > 0.8 s): the 10 s cap split it as
 `...from the platform team.` | `And the staging cluster...`; the joint clip decided
 `continuation`, typed `...from the platform team and the staging cluster is busy with the load
 tests all week long.` (mark dropped, "And" lowercased).
+
+## 8. As-built: menu, Help, About, licences, docs (BEA-936)
+
+| Area | As built |
+|---|---|
+| Model menu | Section "Cohere Transcribe (Apple Silicon)": `cohere-transcribe-2-nano` 528 MB, note "14 languages, auto-detect, clean or verbatim"; indented settings Language: English / Auto-detect and Transcript: Clean / Verbatim (keep fillers) (BEA-934). Hidden on Intel. |
+| Settings | UserDefaults `cohereLanguage` (default `en`) and `cohereTranscriptMode` (default `clean`); a change reloads the engine only when Cohere is active. |
+| First load | Loading toast says ~30 s for Cohere (~20 s Parakeet); menu bar shows the hourglass meanwhile. |
+| Help | Model section describes Cohere, its size and both settings; About and Menu bar icon sections mention the Apache-2.0 credit and the ~30 s first load. |
+| About | Adds `ModelManager.cohereAttribution` (Cohere Transcribe 2.0 Nano © Cohere, Apache 2.0, Core ML conversion by FluidInference) under the Parakeet credit. |
+| Licence notices | `scripts/gen_third_party_notices.sh` / `Support/ThirdPartyNotices.txt`: Cohere weights entry; plus code FluidAudio 0.18.7 links into its library product that 0.9.1 did not: NemoTextProcessing (text-processing-rs xcframework, Apache 2.0, with its NeMo/rustfst notices), LuxTTS English G2P resources, Japanese and Spanish/French TTS text frontends. Not added: `KokoroANE-v3/` (covers downloadable TTS model conversions Susurro never fetches). |
+| Docs | README (intro, features, model table, Cohere paragraph, attribution, docs index), ARCHITECTURE (overview, code map, CLI, catalog table, load times, storage), this file. |
+| Defaults | Whisper small.en default unchanged; existing `activeModelID` untouched; 2B not offered. |

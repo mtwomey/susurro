@@ -112,6 +112,13 @@ public final class ModelManager {
         FluidInference; run via FluidAudio (Apache 2.0).
         """
 
+    /// Apache-2.0 notice for the Cohere Transcribe 2.0 Nano weights (BEA-936).
+    public static let cohereAttribution = """
+        Cohere Transcribe 2.0 Nano speech model © Cohere, licensed under \
+        Apache 2.0 (apache.org/licenses/LICENSE-2.0). Core ML conversion by \
+        FluidInference; run via FluidAudio (Apache 2.0).
+        """
+
     public static var isAppleSilicon: Bool {
         #if arch(arm64)
         true
