@@ -108,6 +108,17 @@ public final class PostProcessor: @unchecked Sendable {
             .map(\.say)
         result = lowercaseAfterMidSentenceTrigger(result, says: midSentenceSays)
 
+        // 0b. Cohere (BEA-935) already ends the sentence with the mark it was
+        //     told to type: "Is it ready? Question mark." Step 1 keeps a "?"
+        //     ahead of a trigger (it may be real), which would give "ready??".
+        //     Drop a ?/! only when it sits right before the trigger for that
+        //     same mark, so the trigger supplies it once.
+        for rule in enabledPunctuation where rule.insert == "?" || rule.insert == "!" {
+            let mark = NSRegularExpression.escapedPattern(for: rule.insert)
+            let say = NSRegularExpression.escapedPattern(for: rule.say)
+            result = replace(in: result, pattern: "\(mark)\\s*\\b(\(say))\\b", template: " $1")
+        }
+
         // 1. Strip stray punctuation that the engine places around trigger
         //    words: "quote, wow, end quote." -> "quote wow end quote". After
         //    the trigger, any of , . ? ! ; : goes — the trigger supplies the

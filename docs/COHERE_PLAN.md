@@ -136,3 +136,43 @@ Not needed: FluidAudio works first time for Nano. mlx-audio-swift / cohere-metal
 1. (done) Nano f16 row.
 2. (done) 2B measured: no ship.
 3. Whisper A/B, `swift test`, `make app` after the upgrade — BEA-933.
+## 7. Text handling and hands-free (BEA-935)
+
+Cohere Nano q8 output runs through the unchanged engine-agnostic pipeline (TranscriptFilter ->
+PostProcessor -> TextHandlingStage -> join rules). Capabilities: `emitsPunctuation`, no ITN,
+no bracket tokens (brackets are kept as text, as for Parakeet). Measured with `susurro-cli
+--post` / `--handsfree` on Fixtures/punct, Fixtures/ab and `say` clips:
+
+| Case | Raw Cohere (clean, en) | Before BEA-935 | After |
+|---|---|---|---|
+| 0.2 s digital silence | `Yeah.` | `Yeah.` typed | "" (gate) |
+| 50 ms faint noise | "" / `[a]` (auto) / `I mean, it's a bit of a...` (verbatim) | typed | "" (gate) |
+| 2 s silence, 60 Hz hum, white noise, click | "" | "" | "" |
+| 0.4-0.6 s "yes" / "OK" / "Hi there" | `Yes.` / `Okay.` / `Hi there!` | same | same |
+| "Is it ready question mark" | `Is it ready? Question mark.` | `Is it ready??` | `Is it ready?` |
+| "Buy milk comma eggs comma and bread period" | `Buy milk, comma, eggs, comma, and bread, period.` | `Buy milk, eggs, and bread.` | same |
+| "First line new line second line" | `First line, new line, second line.` | `First line\nsecond line.` | same |
+| "He said quote hello end quote and left" | `He said, "quote hello." End quote, and left.` | `He said, "hello." and left.` | same (Parakeet: `He said "hello" and left.`) |
+
+Changes:
+- `CohereEngine.hasSpeechEnergy`: Cohere's decoder invents text on near-empty input, so clips
+  under 0.1 s, or with no 20 ms frame above RMS 0.004 (PauseSegmenter's floor), return "" without
+  running the model. Cohere-only; whisper/Parakeet untouched.
+- PostProcessor step 0b: a `?`/`!` directly before the trigger for that same mark is dropped
+  (the trigger supplies it once). Other marks ahead of triggers are kept as before. No whisper or
+  Parakeet golden contains `??`/`!!`, and all four existing goldens still pass.
+- Goldens `Fixtures/golden/post_cohere_{punct,ab,spoken}.tsv` (raw<TAB>processed) run in
+  `DictationPipelineTests.postGolden`; `CohereTextHandlingTests` covers the gate and triggers.
+- Hands-free (`--handsfree`, stitched clips with 1.2-1.5 s pauses): sentence breaks detected,
+  `Note: Call the plumber tomorrow. Wait! That is wrong. Yes.` and
+  `Buy milk, eggs, and bread. Is it ready? Yes.` Joins, leading space and latch/caret typing are
+  engine-agnostic (they see only text), so Cohere inherits them; the 10 s cap is `PauseSegmenter.maxSegment`,
+  independent of the engine (forced-cut check below). Live app typing is the board's dogfood step (BEA-937).
+
+Residual: the quote trigger keeps Cohere's comma/period inside the pair (`He said, "hello."`);
+readable, so left as is.
+
+Forced cut (14 s run-on sentence, no pause > 0.8 s): the 10 s cap split it as
+`...from the platform team.` | `And the staging cluster...`; the joint clip decided
+`continuation`, typed `...from the platform team and the staging cluster is busy with the load
+tests all week long.` (mark dropped, "And" lowercased).

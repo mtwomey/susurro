@@ -104,7 +104,7 @@ public final class CohereEngine: TranscriptionEngine, @unchecked Sendable {
     }
 
     public func transcribe(samples: [Float]) throws -> String {
-        guard !samples.isEmpty else { return "" }
+        guard Self.hasSpeechEnergy(samples) else { return "" }
         let box = pipeline
         let language = options.fluidLanguage
         let mode = options.fluidMode
@@ -117,6 +117,32 @@ public final class CohereEngine: TranscriptionEngine, @unchecked Sendable {
                 audio: samples, models: box.models, language: language, transcriptMode: mode
             ).text
         }.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: - Silence gate (BEA-935)
+
+    /// Shorter than this can't hold a word; Cohere still answers it.
+    static let minimumSpeechSamples = 1_600            // 0.1 s
+    /// 20 ms frames, same floor as `PauseSegmenter.Config.minThreshold`.
+    static let frameSamples = 320
+    static let silenceRMS: Float = 0.004
+
+    /// Cohere's decoder is a language model: on near-empty input it invents
+    /// text (measured: 0.2 s of digital silence -> "Yeah.", 50 ms of faint
+    /// noise -> "[a]" or "I mean, it's a bit of a..."). Parakeet and whisper
+    /// don't need this, so it lives here. A clip passes when it is at least
+    /// 0.1 s long and one 20 ms frame rises above the silence floor.
+    static func hasSpeechEnergy(_ samples: [Float]) -> Bool {
+        guard samples.count >= minimumSpeechSamples else { return false }
+        var start = 0
+        while start < samples.count {
+            let end = min(start + frameSamples, samples.count)
+            var sum: Float = 0
+            for i in start..<end { sum += samples[i] * samples[i] }
+            if (sum / Float(end - start)).squareRoot() > silenceRMS { return true }
+            start = end
+        }
+        return false
     }
 
     // MARK: - async -> sync bridge
