@@ -196,9 +196,11 @@ def main():
         if cw: cmd += ["--cap-cut-window", str(cw)]
         t0 = time.time()
         p = subprocess.run(cmd + files, capture_output=True, text=True)
-        if p.returncode != 0:
-            print("FAIL", e, ms, mp, cw, p.stderr[-500:], flush=True); continue
         raw = [l for l in p.stdout.splitlines() if l.startswith("{")]
+        # whisper.cpp's ggml-metal device teardown aborts in exit() (rc 134) after
+        # all output is written; accept a cell when every file produced its line.
+        if p.returncode != 0 and len(raw) != len(files):
+            print("FAIL", e, ms, mp, cw, p.returncode, p.stderr[-500:], flush=True); continue
         with open(os.path.join(out, f"raw_{e}_{ms}_{mp}_{cw}.jsonl"), "w") as fh: fh.write("\n".join(raw) + "\n")
         row = dict(engine=e, maxseg=ms, minpause=mp, cutwin=cw, wall=round(time.time() - t0, 1),
                    **score(out, sessions, audio, raw, ms, mp))
