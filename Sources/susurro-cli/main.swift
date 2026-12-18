@@ -50,6 +50,8 @@ var xJoin = false      // --xjoin: files are consecutive separate dictations (BE
 var xGap: Double = 3
 var handsFree = false   // --handsfree: segment each file like the app's hands-free pump and join (BEA-657)
 var minPause: Double?
+var maxSegment: Double?     // --max-segment (BEA-941 sweep)
+var capCutWindow: Double?   // --cap-cut-window (BEA-941 sweep)
 var engineKind: EngineKind?
 var modelPath: String?
 var cohereOptions = CohereOptions.default
@@ -65,6 +67,12 @@ while let a = it.next() {
     case "--gap":
         guard let v = it.next(), let d = Double(v) else { errPrint(usage); exit(1) }
         xGap = d
+    case "--max-segment":
+        guard let v = it.next(), let d = Double(v) else { errPrint(usage); exit(1) }
+        maxSegment = d
+    case "--cap-cut-window":
+        guard let v = it.next(), let d = Double(v) else { errPrint(usage); exit(1) }
+        capCutWindow = d
     case "--min-pause":
         guard let v = it.next(), let d = Double(v) else { errPrint(usage); exit(1) }
         minPause = d
@@ -203,7 +211,8 @@ do {
         for path in positional {
             let samples = try AudioFileLoader.loadSamples(url: URL(fileURLWithPath: path))
             recorder?.reset()
-            let r = try pipeline.replayHandsFree(samples, minPause: minPause)
+            let r = try pipeline.replayHandsFree(samples, minPause: minPause, maxSegment: maxSegment,
+                                                   capCutWindow: capCutWindow)
             if let recorder, let recordPath {
                 let line = try JSONSerialization.data(withJSONObject: ["file": (path as NSString).lastPathComponent,
                                                                        "raw": recorder.calls], options: [.sortedKeys])
@@ -214,7 +223,9 @@ do {
                 h.seekToEndOfFile(); h.write(line + Data("\n".utf8)); h.closeFile()
             }
             let out: [String: Any] = ["file": (path as NSString).lastPathComponent, "chunks": r.chunks,
-                                      "decisions": r.decisions, "typed": r.typed, "jointSeconds": r.jointSeconds]
+                                      "decisions": r.decisions, "typed": r.typed, "jointSeconds": r.jointSeconds,
+                                      "chunkCutSample": r.chunkCutSample, "chunkLastSpeech": r.chunkLastSpeech,
+                                      "chunkSeconds": r.chunkSeconds, "chunkForced": r.chunkForced]
             let data = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
             print(String(data: data, encoding: .utf8)!)
         }

@@ -146,6 +146,12 @@ extension DictationPipeline {
         public var decisions: [String] = []
         public var typed = ""
         public var jointSeconds = 0.0
+        /// Per inserted chunk (BEA-941 latency sweep): cut sample (end of the
+        /// chunk's audio), last speech sample, transcription seconds, forced by cap.
+        public var chunkCutSample: [Int] = []
+        public var chunkLastSpeech: [Int] = []
+        public var chunkSeconds: [Double] = []
+        public var chunkForced: [Bool] = []
     }
 
     /// Replay a recording the way the app's hands-free pump handles it:
@@ -153,9 +159,12 @@ extension DictationPipeline {
     /// alone, held marks decided from a joint clip, and the self-tracked text
     /// stage between pieces. Used by `susurro-cli --handsfree` and the golden
     /// tests (BEA-664).
-    public func replayHandsFree(_ samples: [Float], minPause: Double? = nil) throws -> HandsFreeReplay {
+    public func replayHandsFree(_ samples: [Float], minPause: Double? = nil, maxSegment: Double? = nil,
+                                capCutWindow: Double? = nil) throws -> HandsFreeReplay {
         var config = PauseSegmenter.Config()
         if let minPause { config.minPause = minPause }
+        if let maxSegment { config.maxSegment = maxSegment }
+        config.capCutWindow = capCutWindow
         var seg = PauseSegmenter(config: config)
         var cuts: [PauseSegmenter.Cut] = []
         var fed = 0
@@ -172,9 +181,15 @@ extension DictationPipeline {
             let s0 = HandsFreeJoin.trimmedStart(chunkStart: start, firstSpeech: cut.firstSpeech)
             let chunk = Array(samples[s0..<cut.sample]); start = cut.sample
             guard cut.hasSpeech else { continue }
+            let tStart = Date()
             let text = clean(try engine.transcribe(samples: chunk))
+            let tSec = -tStart.timeIntervalSinceNow
             guard !text.isEmpty else { continue }
             out.chunks.append(text)
+            out.chunkCutSample.append(cut.sample)
+            out.chunkLastSpeech.append(cut.lastSpeech ?? cut.sample)
+            out.chunkSeconds.append(tSec)
+            out.chunkForced.append(cut.forced)
             let first = max(0, (cut.firstSpeech ?? s0) - s0)
             let lastS = min(chunk.count, max(0, (cut.lastSpeech ?? cut.sample) - s0))
             let current = ChunkAudio(samples: chunk, firstSpeech: first, lastSpeech: lastS)

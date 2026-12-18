@@ -24,6 +24,10 @@ public struct PauseSegmenter: Sendable {
         /// no accuracy cost vs 25 s on a 102 s pause-free stream; below ~8 s
         /// formatting drift rose.
         public var maxSegment: Double = 10
+        /// When the cap forces a cut, search for the quietest frame only in
+        /// the last this-many seconds; nil = the segment's second half (the
+        /// shipped behaviour). Measurement knob for BEA-941.
+        public var capCutWindow: Double? = nil
         /// Frame RMS below this is always silence.
         public var minThreshold: Float = 0.004
         /// Speech must be this many times louder than the tracked noise floor.
@@ -44,6 +48,8 @@ public struct PauseSegmenter: Sendable {
         /// hands-free joins (BEA-657) to build the joint clip.
         public let firstSpeech: Int?
         public let lastSpeech: Int?
+        /// True when the hard cap (not a pause) ended the segment (BEA-941 metrics).
+        public var forced = false
 
         public init(sample: Int, hasSpeech: Bool, firstSpeech: Int? = nil, lastSpeech: Int? = nil) {
             self.sample = sample
@@ -138,10 +144,15 @@ public struct PauseSegmenter: Sendable {
 
         // Too long: cut at the quietest frame in the second half.
         if frames.count >= maxFrames {
-            let lo = frames.count / 2
+            var lo = frames.count / 2
+            if let w = config.capCutWindow {
+                lo = max(0, frames.count - max(1, Int((w * fps).rounded())))
+            }
             var best = lo
             for i in lo..<frames.count where frames[i].rms < frames[best].rms { best = i }
-            return cut(atFrame: best + 1)
+            var c = cut(atFrame: best + 1)
+            c.forced = true
+            return c
         }
         return nil
     }
