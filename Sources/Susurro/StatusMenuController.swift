@@ -212,8 +212,46 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             for model in section.models {
                 modelMenu.addItem(modelMenuItem(for: model))
             }
+            if section.engine == .cohere { addCohereOptionItems() }
         }
         modelMenu.autoenablesItems = false
+    }
+
+    /// Cohere options (BEA-934), persisted via Settings: language English
+    /// (default) or auto-detect; transcript clean (default) or verbatim.
+    private func addCohereOptionItems() {
+        let options = settings.cohereOptions
+        let choices: [(String, String, Bool)] = [
+            ("Language: English", "lang:en", options.language == .pinned("en")),
+            ("Language: Auto-detect", "lang:auto", options.language == .auto),
+            ("Transcript: Clean", "mode:clean", options.mode == .clean),
+            ("Transcript: Verbatim (keep fillers)", "mode:verbatim", options.mode == .verbatim),
+        ]
+        for (title, tag, on) in choices {
+            let item = NSMenuItem(title: title, action: #selector(cohereOptionAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = tag
+            item.indentationLevel = 1
+            item.state = on ? .on : .off
+            modelMenu.addItem(item)
+        }
+    }
+
+    @objc private func cohereOptionAction(_ sender: NSMenuItem) {
+        guard let tag = sender.representedObject as? String else { return }
+        let before = settings.cohereOptions
+        switch tag {
+        case "lang:en": settings.cohereLanguage = .pinned("en")
+        case "lang:auto": settings.cohereLanguage = .auto
+        case "mode:clean": settings.cohereTranscriptMode = .clean
+        case "mode:verbatim": settings.cohereTranscriptMode = .verbatim
+        default: return
+        }
+        rebuildModelMenu()
+        // The engine reads its options at load: reload only if Cohere is active.
+        if settings.cohereOptions != before, models.activeModel?.engine == .cohere {
+            engines().load()
+        }
     }
 
     /// Size and note are shown in every state so an undownloaded model can be
