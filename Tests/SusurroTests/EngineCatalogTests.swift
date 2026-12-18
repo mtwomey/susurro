@@ -14,7 +14,8 @@ import Testing
         #expect(EngineKind.whisper.descriptor.defaultModelID == ModelManager.defaultModelID)
         #expect(EngineKind.parakeet.descriptor.defaultModelID == ModelManager.parakeetV2ID)
         #expect(EngineKind.parakeet.descriptor.extraLookupPaths
-            == ["FluidAudio/Models/\(ModelManager.parakeetV2DirectoryName)"])
+            == ["FluidAudio/Models/\(ModelManager.parakeetV2DirectoryName)",
+                "FluidAudio/Models/parakeet-tdt-0.6b-v2"])
         #expect(EngineKind.whisper.descriptor.extraLookupPaths.isEmpty)
     }
 

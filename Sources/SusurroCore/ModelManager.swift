@@ -49,8 +49,10 @@ public typealias WhisperModel = CatalogModel
 public final class ModelManager {
     public static let defaultModelID = "small.en"
     public static let parakeetV2ID = "parakeet-tdt-v2"
-    /// Must equal FluidAudio's `Repo.parakeetV2.folderName`: `AsrModels.load`
-    /// resolves files as `<parent>/<folderName>/...` (asserted in tests).
+    /// Existing users' folder name; never change it (re-download otherwise).
+    /// FluidAudio 0.18's own folder is "parakeet-tdt-0.6b-v2", but
+    /// ParakeetEngine loads this exact directory via `AsrModels.loadLocal`,
+    /// so the two names no longer need to match (BEA-933).
     public static let parakeetV2DirectoryName = "parakeet-tdt-0.6b-v2-coreml"
 
     public static let catalog: [CatalogModel] = [

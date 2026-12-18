@@ -31,7 +31,34 @@ Parakeet A/B on Fixtures (clip1-3, smoke; old = main 0.3.0 binary with 0.9.1,
 new = this branch with 0.18.7, same app model dir): **transcripts identical**.
 Warm per-clip 0.09-0.19 s (old) vs 0.08-0.11 s (new); load 0.84 s vs 0.35 s
 (warm Core ML cache, single run each — indicative only).
-Not yet run: Whisper A/B, `swift test`, `make app` (NemoTextProcessing bundling) — BEA-933 scope.
+
+### No-regression proof (BEA-933, 2026-12-18)
+
+Old = main 0.3.0 (8e2001d, FluidAudio 0.9.1) `susurro-cli`; new = this branch (FluidAudio 0.18.7)
+release build. Both run without `--model`, so they load the existing users' model dir
+(`~/Library/Application Support/Susurro/models/`), on `Fixtures/clip1-3.wav` + `smoke.wav`.
+
+| Check | Result |
+|---|---|
+| Parakeet v2 transcripts, old vs new | `diff` empty — **identical** (4/4 clips) |
+| Whisper small.en transcripts, old vs new | `diff` empty — **identical** (4/4 clips) |
+| Parakeet model dir | new build loads `.../Susurro/models/parakeet-tdt-0.6b-v2-coreml` in place (0.40 s warm); no download, no new folder under `FluidAudio/Models/`, no file mtimes changed |
+| Settings | untouched: no settings code changed; `activeModelID` keeps its value (`parakeet-tdt-v2` on this Mac) |
+| `swift test` | 340 tests / 50 suites passed |
+| `make app` | builds and signs (`codesign --verify --strict` OK); FluidAudio + NemoTextProcessing link statically (no extra frameworks in `otool -L`); app 6.3 MB -> 26 MB |
+
+Both old and new print the same pre-existing Core ML line
+(`E5RT encountered an STL exception ... slice_by_index: zero shape error`) on stdout; harmless.
+
+Code/test changes for the upgrade beyond `ParakeetEngine`: the live-download test ported to the
+0.18 API (`loadLocal` + `loadModels` + `TdtDecoderState`); the test that tied Susurro's folder
+name to FluidAudio's `Repo.folderName` replaced by one pinning `parakeet-tdt-0.6b-v2-coreml`
+(existing installs; the names are decoupled by `loadLocal`); the CLI's dev fallback lookup also
+tries FluidAudio 0.18's own `FluidAudio/Models/parakeet-tdt-0.6b-v2`.
+`Support/ThirdPartyNotices.txt` regenerated (FluidAudio 0.18.7). Open for the docs phase: the new
+`NemoTextProcessing` xcframework (FluidInference/text-processing-rs v0.3.4) ships no licence file in
+the artifact and its symbols don't appear in the app binary (`strings` finds none — likely dead-stripped,
+Susurro doesn't call it); confirm its licence before release and add a notice if it is linked.
 
 
 ## 2-3. Measurements (Nano q8 vs Parakeet v2 vs Whisper small.en)

@@ -37,7 +37,9 @@ public enum EngineKind: String, Sendable, Equatable, CaseIterable {
                     streaming: false, emitsBracketTokens: false),
                 defaultModelID: "parakeet-tdt-v2",
                 // FluidAudio's own cache (BEA-632 spike) — handy on dev machines.
-                extraLookupPaths: ["FluidAudio/Models/parakeet-tdt-0.6b-v2-coreml"],
+                // 0.9.x named it "...-coreml"; 0.18 strips the suffix (BEA-933).
+                extraLookupPaths: ["FluidAudio/Models/parakeet-tdt-0.6b-v2-coreml",
+                                   "FluidAudio/Models/parakeet-tdt-0.6b-v2"],
                 load: { path in try ParakeetEngine(modelDirectory: URL(fileURLWithPath: path, isDirectory: true)) })
         }
     }

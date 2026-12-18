@@ -40,7 +40,7 @@ SOFTWARE.
 
 
 ==============================================================================
-FluidAudio (0.9.1) — Apache License 2.0 — https://github.com/FluidInference/FluidAudio
+FluidAudio (0.18.7) — Apache License 2.0 — https://github.com/FluidInference/FluidAudio
 ==============================================================================
 
                                  Apache License
