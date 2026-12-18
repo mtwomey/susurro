@@ -1,9 +1,8 @@
 # Cohere Transcribe 2 — feasibility spike (BEA-932 + BEA-925, parent BEA-924)
 
-Status (run 4): **GO for Cohere 2.0 Nano q8 via FluidAudio `CoherePipeline`**, as an
-opt-in engine; Parakeet v2 stays the default. Nano f16 measured (no gain over q8). Only the 2B
-row is still pending (4.25 GB download finishing; HF throughput 1-5 MB/s here); the 2B verdict
-below is provisional until it is measured. Host: M2 Pro, 16 GB, macOS 26.6.2.
+Status: **DONE — GO for Cohere 2.0 Nano q8 via FluidAudio `CoherePipeline`** as an opt-in
+engine; Parakeet v2 stays the default. Nano f16 gives no gain over q8. **The 2B does not ship**:
+measured ~32 s per call on a 2.6 s clip and 1.5-2.3 GB RSS on this machine. Host: M2 Pro, 16 GB, macOS 26.6.2.
 
 Harness (outside the repo): `~/Git_Repos/susurro-cohere-spike` — `base.py` (Whisper/Parakeet via
 main's susurro-cli), `cohere.py <model-dir> <clean|verbatim> <tag> [2.0-nano|2.0]` (fluidaudiocli
@@ -39,12 +38,12 @@ Not yet run: Whisper A/B, `swift test`, `make app` (NemoTextProcessing bundling)
 
 | | Parakeet v2 | Whisper small.en | Cohere 2.0 Nano q8 (clean) | Nano f16 | 2.0 (2B) f16 |
 |---|---|---|---|---|---|
-| WER, board voice (144 words) | **6.9%** (10) | 16.7% (24) | 25.7% (37), see note | 25.7% (37) | pending |
-| WER, `say` clips (166 words) | **2.4%** (4) | 11.4% (19) | 3.0% (5) | 3.0% (5) | pending |
-| Warm latency per clip | 0.06-0.13 s (mean 0.080) | 0.15-0.41 s (mean 0.215) | 0.12 s (2 s clip) - 0.34 s (15 s clip) | 0.12 s (2 s) - 0.32 s (15 s), same as q8 back-to-back (q8 0.11-0.31 s) | upstream ~1.3 s encoder/35 s window + 8.5 ms/token (M5 Pro) |
-| Cold load incl. first ANE compile (Core ML cache cleared, whole process) | 23.2 s | n/a (Metal, ~0.7 s) | **29.2 s** (31.2 s in the harness run) | 38.0 s | upstream "minutes" |
-| Warm load | 0.4-0.6 s | 0.79 s | 0.3-0.5 s (whole process 0.78 s) | whole process 0.43-0.69 s | pending |
-| Peak RSS warm / during cold compile | 85-93 MB / 496 MB | 707 MB | 73-80 MB / 423 MB | 73 MB median / 569 MB | upstream ~4.2 GB |
+| WER, board voice (144 words) | **6.9%** (10) | 16.7% (24) | 25.7% (37), see note | 25.7% (37) | 4 edits on the first 6 voice clips (run stopped: too slow to finish) |
+| WER, `say` clips (166 words) | **2.4%** (4) | 11.4% (19) | 3.0% (5) | 3.0% (5) | not run (too slow) |
+| Warm latency per clip | 0.06-0.13 s (mean 0.080) | 0.15-0.41 s (mean 0.215) | 0.12 s (2 s clip) - 0.34 s (15 s clip) | 0.12 s (2 s) - 0.32 s (15 s), same as q8 back-to-back (q8 0.11-0.31 s) | **~31.6 s per call** on a 2.6 s clip ((wall repeat 3 - wall repeat 1)/2 = (98.7-35.5)/2); upstream M5 Pro claims ~1.3 s/35 s window |
+| Cold load incl. first ANE compile (Core ML cache cleared, whole process) | 23.2 s | n/a (Metal, ~0.7 s) | **29.2 s** (31.2 s in the harness run) | 38.0 s | 66.6 s (smoke.wav, one call included) |
+| Warm load | 0.4-0.6 s | 0.79 s | 0.3-0.5 s (whole process 0.78 s) | whole process 0.43-0.69 s | ~4 s (35.5 s process - 31.6 s call) |
+| Peak RSS warm / during cold compile | 85-93 MB / 496 MB | 707 MB | 73-80 MB / 423 MB | 73 MB median / 569 MB | 1.5-1.6 GB warm / 2.3 GB cold |
 | Download (runtime files) | 443 MB | 465 MB | 528 MB (encoder_v3 360 MB + decoder_v4 168 MB + vocab) | 885 MB (717 + 168) | 4.25 GB (3.95 GB + 302 MB) |
 
 Latency method: (wall with `--repeat 11` - wall with `--repeat 1`) / 10 per clip. Cold numbers:
@@ -78,12 +77,19 @@ latency, but +357 MB download, +7 s cold compile and +146 MB peak RSS during the
   translate or garble, so pinning English is safe for English users and costs nothing for them.
   Pinned mode is still preferable for short clips (upstream: detection is reliable at >= 4 s).
 
-## 5. 2B (cohere-transcribe-2.0)
+## 5. 2B (cohere-transcribe-2.0) — measured, does not ship
 
-Provisional: **do not ship the 2B.** FP16 only (INT8 destroys its output upstream), 4.25 GB download,
-~4.2 GB RSS upstream, cold ANE compile measured in minutes upstream; on a 16 GB machine that is a
-quarter of RAM resident for a push-to-talk app, and Nano already ties Parakeet on technical
-vocabulary. To be confirmed with a measured run on this machine (download in progress).
+Download 4.25 GB (encoder_v3 3.95 GB, SHA-256 verified against the HF LFS oid, + decoder_v4 302 MB).
+On this M2 Pro 16 GB: cold first load 66.6 s, peak RSS 2.3 GB cold and 1.5-1.6 GB warm, and
+**~31.6 s per call for a 2.6 s clip** (Nano q8: 0.11 s). The harness managed 6 clips in 7 minutes
+before it was stopped; accuracy on those was fine (4 edits, numbers spelled out like Nano). Whatever
+the cause (likely the FP16 encoder not landing on the ANE on M2, versus upstream's M5 Pro figures),
+it is ~300x too slow for push-to-talk. Verdict: **no 2B in Susurro.** Revisit only with a faster
+export or newer hardware data.
+
+Download pitfall: a parallel ranged fetch silently left one part short (61 MB of 165 MB) and the
+script still exited 0; the 2B first run then produced empty output at 19 MB RSS. Verify part sizes
+and the LFS SHA-256 before measuring.
 
 ## 6. Fallback runtimes
 
@@ -91,7 +97,7 @@ Not needed: FluidAudio works first time for Nano. mlx-audio-swift / cohere-metal
 
 ## Go / no-go and recommendation
 
-- **GO** (2B row still to be confirmed): FluidAudio 0.18.7 `CoherePipeline`,
+- **GO**: FluidAudio 0.18.7 `CoherePipeline`,
   `model: .transcribe2Nano`, **q8** (INT8 encoder_v3 + FP16 decoder_v4), language default `en`
   with an auto-detect setting, transcript mode `.clean` default with verbatim as a setting.
 - Optional engine; Parakeet v2 remains the default and existing `activeModelID` untouched.
@@ -101,5 +107,5 @@ Not needed: FluidAudio works first time for Nano. mlx-audio-swift / cohere-metal
 
 ## Remaining
 1. (done) Nano f16 row.
-2. 2B row (`cohere.py <big>/f16 clean big-clean 2.0`), confirm the no-ship verdict.
+2. (done) 2B measured: no ship.
 3. Whisper A/B, `swift test`, `make app` after the upgrade — BEA-933.
