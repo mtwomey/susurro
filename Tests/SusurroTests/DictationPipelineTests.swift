@@ -31,7 +31,7 @@ struct DictationPipelineTests {
     /// (Fixtures/golden, raw<TAB>processed) must come back unchanged from the
     /// pipeline for the raw engine transcripts of Fixtures/punct and Fixtures/ab.
     @Test(arguments: ["post_whisper_punct", "post_whisper_ab", "post_parakeet_punct", "post_parakeet_ab",
-                      "post_cohere_punct", "post_cohere_ab", "post_cohere_spoken"])
+                      "post_cohere_punct", "post_cohere_ab", "post_cohere_spoken", "post_cohere_numbers"])
     func postGolden(_ name: String) throws {
         let text = try String(contentsOf: repoRoot.appendingPathComponent("Fixtures/golden/\(name).tsv"), encoding: .utf8)
         let rows = text.split(separator: "\n").compactMap { line -> (String, String)? in
