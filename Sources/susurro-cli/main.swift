@@ -214,7 +214,8 @@ do {
             let samples = try AudioFileLoader.loadSamples(url: URL(fileURLWithPath: path))
             recorder?.reset()
             let r = try pipeline.replayHandsFree(samples, minPause: minPause, maxSegment: maxSegment,
-                                                   capCutWindow: capCutWindow, stream: streamReplay)
+                                                   capCutWindow: capCutWindow, stream: streamReplay,
+                                                   earlyJoin: ProcessInfo.processInfo.environment["SUSURRO_STREAM_LATE_JOIN"] == nil)
             if let recorder, let recordPath {
                 let line = try JSONSerialization.data(withJSONObject: ["file": (path as NSString).lastPathComponent,
                                                                        "raw": recorder.calls], options: [.sortedKeys])
@@ -231,7 +232,8 @@ do {
                                       "stream": ["field": r.streamField, "fieldMatchesTyped": r.streamField == r.typed,
                                                  "earlyChars": r.streamEarlyChars, "wordCorrections": r.streamWordCorrections,
                                                  "joinCorrections": r.streamJoinCorrections, "backspaced": r.streamBackspaced,
-                                                 "previews": r.streamPreviews] as [String: Any]]
+                                                 "previews": r.streamPreviews,
+                                                 "earlyJoins": r.streamEarlyJoins, "earlyJoinAgree": r.streamEarlyJoinAgree] as [String: Any]]
             let data = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
             print(String(data: data, encoding: .utf8)!)
         }

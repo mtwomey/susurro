@@ -163,6 +163,10 @@ extension DictationPipeline {
         public var streamJoinCorrections = 0
         public var streamBackspaced = 0
         public var streamPreviews = 0
+        /// Phase 2: joins decided early (at the first preview, from A's tail +
+        /// pause + B-so-far) and how many matched the end-of-chunk decision.
+        public var streamEarlyJoins = 0
+        public var streamEarlyJoinAgree = 0
     }
 
     /// Replay a recording the way the app's hands-free pump handles it:
@@ -172,7 +176,7 @@ extension DictationPipeline {
     /// tests (BEA-664).
     public func replayHandsFree(_ samples: [Float], minPause: Double? = nil, maxSegment: Double? = nil,
                                 capCutWindow: Double? = nil, stream: Bool = false,
-                                previewStep: Double = 1.5) throws -> HandsFreeReplay {
+                                previewStep: Double = 1.5, earlyJoin: Bool = true) throws -> HandsFreeReplay {
         var config = PauseSegmenter.Config()
         if let minPause { config.minPause = minPause }
         if let maxSegment { config.maxSegment = maxSegment }
@@ -196,15 +200,35 @@ extension DictationPipeline {
             // Streaming PoC: provisional transcripts of the chunk-so-far every
             // `previewStep` s, fed to a StreamingTypist (lead/case as the fresh path).
             var typist = StreamingTypist(lead: out.typed.isEmpty ? "" : " ")
+            var earlyDecision: HandsFreeJoin.Decision?
             if stream {
                 let step = Int(previewStep * 16_000)
                 var k = 1
+                let before = out.typed
+                var render: (String) -> String = { t in
+                    before.isEmpty ? t : ContinuationCase().apply(t, InsertContext(before: before, source: .selfTracked))
+                }
                 while k * step < chunk.count - 4_800 {
-                    let partial = clean(try engine.transcribe(samples: Array(chunk[0..<(k * step)])))
+                    let partialAudio = Array(chunk[0..<(k * step)])
+                    let partial = clean(try engine.transcribe(samples: partialAudio))
                     out.streamPreviews += 1
-                    let before = out.typed
-                    let render: (String) -> String = { t in
-                        before.isEmpty ? t : ContinuationCase().apply(t, InsertContext(before: before, source: .selfTracked))
+                    // Phase 2: a mark is held from the previous chunk -> decide the
+                    // join now from A's tail + pause + B-so-far, so the streamed
+                    // span starts with the right mark/space/case.
+                    if k == 1, earlyJoin, let held = joiner.held, held.pid == 1, let previous = prev {
+                        let first = max(0, (cut.firstSpeech ?? s0) - s0)
+                        let clip = HandsFreeJoin.jointClip(a: previous.samples, aLastSpeechEnd: previous.lastSpeech,
+                                                           b: partialAudio, bFirstSpeechStart: min(first, partialAudio.count))
+                        let d = HandsFreeJoin.decide(previousBody: held.body, jointText: try jointText(clip, failedAsEmpty: false))
+                        earlyDecision = d
+                        out.streamEarlyJoins += 1
+                        switch d {
+                        case .sentenceBreak, .unmatched:
+                            typist.lead = String(held.mark) + " "; render = { $0 }
+                        case .continuation:
+                            typist.lead = " "
+                            render = { ContinuationCase().apply($0, InsertContext(before: "x", source: .selfTracked)) }
+                        }
                     }
                     if let e = typist.preview(partial, render: render) {
                         out.streamField.removeLast(e.deleteBackward); out.streamField += e.text
@@ -238,6 +262,7 @@ extension DictationPipeline {
                 out.typed += (out.typed.isEmpty ? "" : " ") + (out.typed.isEmpty ? t : ContinuationCase().apply(t, ctx))
             case .joined(_, let d, _, let joined):
                 out.decisions.append("\(d)")
+                if let earlyDecision, earlyDecision == d { out.streamEarlyJoinAgree += 1 }
                 out.typed += joined
             case .unresolved:
                 break

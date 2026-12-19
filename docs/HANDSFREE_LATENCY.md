@@ -234,6 +234,31 @@ often that early decision differs from the end-of-chunk decision. Readable field
 (the mark is typed at the pause), so there only continuation joins would need it. App wiring (preview
 timer on the engine queue, the canRetract-style guard, the experimental toggle) comes after phase 2.
 
+## Streaming PoC, phase 2: decide the join at the first preview
+
+When the previous chunk left a held mark, the replay now decides the join at the chunk's first
+preview. It uses the same joint clip as today (A's speech tail + pause + B-so-far, 1.5 s of B) and
+`HandsFreeJoin.decide`, then streams with the matching lead: ". " plus the capital kept for a
+sentence break, " " plus lower case for a continuation. The committed text is still today's
+end-of-chunk decision. The field-equals-typed check still holds in 15/15 sessions.
+
+| engine | set | chars early / total | word corr. | join corr. (phase 1) | Backspaced chars (phase 1) | early join = final |
+|---|---|---|---|---|---|---|
+| Parakeet | voice | 704 / 1530 | 1 | 0 (17) | 25 (610) | 19/21 |
+| Parakeet | say | 1049 / 1711 | 3 | 2 (1) | 299 (213) | 10/11 |
+| Cohere | voice | 729 / 1476 | 1 | 0 (17) | 12 (635) | 17/21 |
+| Cohere | say | 1436 / 1714 | 9 | 1 (1) | 540 (540) | 10/11 |
+| Whisper | voice | 642 / 1455 | 3 | 2 (17) | 94 (590) | 15/21 |
+| Whisper | say | 1208 / 1703 | 8 | 2 (3) | 427 (548) | 8/9 |
+
+The early join removes almost all join rewrites on the board's voice sessions. Early/final
+disagreements mostly don't cost a correction: sentence break and "unmatched" type the same text.
+What remains is word changes inside long, cap-cut continuous passages. Next (phase 3): app wiring.
+That means a preview timer on the hands-free pump (engine queue, skipped when busy), the stream
+guard (correct only when the field is readable and the streamed span sits right before the cursor,
+otherwise abandon and commit fresh), and an "Experimental: stream text while speaking" toggle,
+default off. Then a live typing check in TextEdit and a browser, and a test build for the board.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
