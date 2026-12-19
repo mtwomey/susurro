@@ -47,6 +47,19 @@ public struct HandsFreeSession {
         return out
     }
 
+    /// Streaming previews (BEA-941): the unfinished segment's audio so far,
+    /// trimmed like a dispatched chunk would be, with its speech start; nil
+    /// before any speech in the segment.
+    public var partial: Chunk? {
+        guard !buffer.isEmpty, let last = segmenter.lastSpeechSample, last > bufferStart else { return nil }
+        let first = segmenter.currentFirstSpeech ?? bufferStart
+        let start = HandsFreeJoin.trimmedStart(chunkStart: bufferStart, firstSpeech: first)
+        guard start - bufferStart < buffer.count else { return nil }
+        let samples = Array(buffer[(start - bufferStart)...])
+        return Chunk(samples: samples, firstSpeech: max(0, first - start),
+                     lastSpeech: min(samples.count, max(0, last - start)))
+    }
+
     /// Session end with insert: stop the source, segment the rest and flush
     /// the final segment.
     public mutating func finish(_ source: AudioSource) -> [Chunk] {

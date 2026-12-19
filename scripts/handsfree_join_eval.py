@@ -66,7 +66,7 @@ def split_candidates(s, top=8):
 def run_cli(cli, extra, paths):
     res = subprocess.run([cli, "--engine", "parakeet", "--handsfree", *extra] + paths,
                          capture_output=True, text=True, check=True)
-    return {r["file"]: r for r in (json.loads(l[l.index("{"):]) for l in res.stdout.splitlines() if "{\"chunks" in l)}
+    return {r["file"]: r for r in (json.loads(l[l.index("{\""):]) for l in res.stdout.splitlines() if "\"chunks\":" in l)}
 
 def say(text, dst, tmp):
     aiff = dst + ".aiff"
@@ -132,7 +132,7 @@ def main():
     srcs = [os.path.join(out, "src_" + f) for f in clips]
     res = subprocess.run([cli, "--engine", "parakeet", "--handsfree", *extra] + [os.path.join(out, c[0]) for c in cases] + srcs,
                          capture_output=True, text=True, check=True)
-    rows = [json.loads(l[l.index("{"):]) for l in res.stdout.splitlines() if "{\"chunks" in l]
+    rows = [json.loads(l[l.index("{\""):]) for l in res.stdout.splitlines() if "\"chunks\":" in l]
     by = {r["file"]: r for r in rows}
     norm = lambda t: re.sub(r"[^a-z0-9 ]", "", t.lower()).split()
     # Hold-to-talk words of each source clip: a mid-sentence split is only a

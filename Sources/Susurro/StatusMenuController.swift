@@ -145,6 +145,16 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         formatNumbersItem.toolTip = "Write spoken times, dates and digit strings as numbers (Cohere)"
         menu.addItem(formatNumbersItem)
 
+        let streamItem = NSMenuItem(
+            title: "Stream Text While Speaking",
+            action: #selector(toggleStreamWhileSpeaking(_:)),
+            keyEquivalent: ""
+        )
+        streamItem.target = self
+        streamItem.state = settings.streamWhileSpeaking ? .on : .off
+        streamItem.toolTip = "Hands-free: type words as they settle and fix them in place at each pause (BEA-941 proof of concept)"
+        menu.addItem(streamItem)
+
         cleanupItem = NSMenuItem(title: "AI Cleanup", action: #selector(cleanupAction), keyEquivalent: "")
         cleanupItem.target = self
         menu.addItem(cleanupItem)
@@ -460,6 +470,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         toast.show(settings.formatNumbers
             ? "Format Numbers on — \"at three thirty\" types as 3:30 (Cohere)"
             : "Format Numbers off — numbers stay as the model writes them")
+    }
+
+    @objc private func toggleStreamWhileSpeaking(_ sender: NSMenuItem) {
+        settings.streamWhileSpeaking.toggle()
+        sender.state = settings.streamWhileSpeaking ? .on : .off
+        toast.show(settings.streamWhileSpeaking
+            ? "Streaming on — hands-free types words as they settle"
+            : "Streaming off — hands-free types each chunk at the pause")
     }
 
     @objc private func toggleSmartSpacing(_ sender: NSMenuItem) {

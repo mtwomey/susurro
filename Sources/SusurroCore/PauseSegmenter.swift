@@ -11,8 +11,10 @@ public struct PauseSegmenter: Sendable {
     public struct Config: Sendable, Equatable {
         public var sampleRate: Int = 16_000
         public var frameMs: Int = 20
-        /// Silence this long, after enough speech, ends a segment.
-        public var minPause: Double = 1.0
+        /// Silence this long, after enough speech, ends a segment. 0.8 s
+        /// (was 1.0, raised from 0.7 for BEA-657 joins) by board choice on
+        /// BEA-941: text ~0.9 s sooner, no measured accuracy/join cost.
+        public var minPause: Double = 0.8
         /// Speech needed in a segment before a pause may end it. Low enough
         /// for a single short word ("Yes." is ~0.4 s of speech frames; the
         /// board's device test found 0.6 s left one-word chunks waiting until
@@ -24,6 +26,10 @@ public struct PauseSegmenter: Sendable {
         /// no accuracy cost vs 25 s on a 102 s pause-free stream; below ~8 s
         /// formatting drift rose.
         public var maxSegment: Double = 10
+        /// When the cap forces a cut, search for the quietest frame only in
+        /// the last this-many seconds; nil = the segment's second half (the
+        /// shipped behaviour). Measurement knob for BEA-941.
+        public var capCutWindow: Double? = nil
         /// Frame RMS below this is always silence.
         public var minThreshold: Float = 0.004
         /// Speech must be this many times louder than the tracked noise floor.
@@ -44,6 +50,8 @@ public struct PauseSegmenter: Sendable {
         /// hands-free joins (BEA-657) to build the joint clip.
         public let firstSpeech: Int?
         public let lastSpeech: Int?
+        /// True when the hard cap (not a pause) ended the segment (BEA-941 metrics).
+        public var forced = false
 
         public init(sample: Int, hasSpeech: Bool, firstSpeech: Int? = nil, lastSpeech: Int? = nil) {
             self.sample = sample
@@ -73,6 +81,11 @@ public struct PauseSegmenter: Sendable {
 
     /// Absolute index of the start of the current (unfinished) segment.
     public var currentSegmentStart: Int { segmentStart }
+
+    /// Absolute start of the current segment's first speech frame (BEA-941 previews).
+    public var currentFirstSpeech: Int? {
+        frames.firstIndex(where: { $0.speech }).map { segmentStart + $0 * frameLen }
+    }
 
     public mutating func append(_ samples: [Float]) -> [Cut] {
         pending.append(contentsOf: samples)
@@ -138,10 +151,15 @@ public struct PauseSegmenter: Sendable {
 
         // Too long: cut at the quietest frame in the second half.
         if frames.count >= maxFrames {
-            let lo = frames.count / 2
+            var lo = frames.count / 2
+            if let w = config.capCutWindow {
+                lo = max(0, frames.count - max(1, Int((w * fps).rounded())))
+            }
             var best = lo
             for i in lo..<frames.count where frames[i].rms < frames[best].rms { best = i }
-            return cut(atFrame: best + 1)
+            var c = cut(atFrame: best + 1)
+            c.forced = true
+            return c
         }
         return nil
     }
