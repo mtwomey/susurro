@@ -140,7 +140,7 @@ import Testing
 
     /// Live: downloads ~464 MB from Hugging Face and loads it with FluidAudio.
     /// Run with `SUSURRO_LIVE_DOWNLOAD=1 swift test --filter liveParakeet`.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["SUSURRO_LIVE_DOWNLOAD"] == "1"))
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SUSURRO_LIVE_DOWNLOAD"] == "1"), .tags(.integration))
     func liveParakeetDownloadLoadsWithFluidAudio() async throws {
         let (manager, _, _) = makeManager()
         var seen: [Double] = []

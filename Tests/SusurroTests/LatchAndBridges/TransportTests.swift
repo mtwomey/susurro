@@ -39,7 +39,7 @@ private final class FakeSocketServer: @unchecked Sendable {
 }
 
 @Suite struct UnixSocketClientTests {
-    @Test func roundTripWithEmacsFraming() {
+    @Test(.tags(.timing)) func roundTripWithEmacsFraming() {
         let printed = "-print " + EmacsServerProtocol.quote("\"" + Data("héllo".utf8).base64EncodedString() + "\"\n") + "\n"
         let server = FakeSocketServer(reply: Data(printed.utf8), closeAfter: false)
         let client = UnixSocketClient(path: server.path)
@@ -57,7 +57,7 @@ private final class FakeSocketServer: @unchecked Sendable {
         #expect(UnixSocketClient(path: "/tmp/susurro-no-such-socket").request(Data("x".utf8), timeout: 0.2) { _ in true } == nil)
     }
 
-    @Test func slowServerHitsDeadline() {
+    @Test(.tags(.timing)) func slowServerHitsDeadline() {
         let server = FakeSocketServer(reply: Data("late".utf8), delay: 1.5)
         let start = Date()
         let reply = UnixSocketClient(path: server.path).request(Data("x".utf8), timeout: 0.3) { _ in true }
@@ -77,7 +77,7 @@ private final class FakeSocketServer: @unchecked Sendable {
         #expect(out?.stdout == "code=$(rm -rf /) \"x\"\n")
     }
 
-    @Test func timeoutKillsAndReturnsNil() {
+    @Test(.tags(.timing)) func timeoutKillsAndReturnsNil() {
         let start = Date()
         #expect(ProcessRunner().run("/bin/sleep", ["5"], timeout: 0.3) == nil)
         #expect(Date().timeIntervalSince(start) < 2)

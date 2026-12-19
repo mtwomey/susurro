@@ -99,7 +99,7 @@ private final class QueuedSource: AudioSource {
 
     /// Live pumping (100 ms timer ticks of 1,600 samples) yields exactly the
     /// chunks of whole-clip segmentation: same audio, same speech bounds, in order.
-    @Test func fixtureAudioChunksMatchWholeClipSegmentation() throws {
+    @Test(.tags(.timing)) func fixtureAudioChunksMatchWholeClipSegmentation() throws {
         let audio = try fixtureSession()
         let expected = Self.expected
         #expect(expected.count >= 3)
@@ -113,7 +113,7 @@ private final class QueuedSource: AudioSource {
     }
 
     /// Irregular delivery sizes (audio-thread jitter) don't change the chunks.
-    @Test(arguments: [480, 16_000])
+    @Test(.tags(.timing), arguments: [480, 16_000])
     func deliverySizeDoesNotChangeChunks(_ step: Int) throws {
         let audio = try fixtureSession()
         #expect(same(run(audio, step: step).chunks, Self.expected))
@@ -121,7 +121,7 @@ private final class QueuedSource: AudioSource {
 
     /// Stopping mid-session: samples still in the recorder come back from
     /// stop() and are segmented and flushed — no audio lost.
-    @Test func finishFlushesRecorderRemainder() throws {
+    @Test(.tags(.timing)) func finishFlushesRecorderRemainder() throws {
         let audio = try fixtureSession()
         let got = run(audio, step: 1_600, stopAt: 10)
         #expect(got.total == audio.count)

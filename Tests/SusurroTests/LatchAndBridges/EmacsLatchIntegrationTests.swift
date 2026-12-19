@@ -5,7 +5,7 @@ import Testing
 /// Live check of the Emacs latch Lisp against a hidden scratch buffer in the
 /// running Emacs server (never the user's buffers; never takes focus).
 /// Opt-in: SUSURRO_EMACS_IT=1 swift test --filter EmacsLatchIntegration
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SUSURRO_EMACS_IT"] == "1"))
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SUSURRO_EMACS_IT"] == "1"), .tags(.integration))
 struct EmacsLatchIntegrationTests {
     static let buf = " *susurro-latch-test*"
 

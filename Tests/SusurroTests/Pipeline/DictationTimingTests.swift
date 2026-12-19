@@ -19,7 +19,7 @@ struct DictationTimingTests {
 
     // MARK: F5 — the cap returns on time even if the reader hangs
 
-    @Test func capReturnsNilAtTheCapWithASlowReader() async {
+    @Test(.tags(.timing)) func capReturnsNilAtTheCapWithASlowReader() async {
         // nil proves the cap won: the reader can only ever answer "late".
         // No wall-clock bound on the await itself: when other tests block
         // Swift's cooperative pool, resuming this task is delayed by the
@@ -33,7 +33,7 @@ struct DictationTimingTests {
         #expect(result == nil)
     }
 
-    @Test func capReturnsAFastResult() async {
+    @Test(.tags(.timing)) func capReturnsAFastResult() async {
         let result = await CappedRead.run(cap: .milliseconds(500)) { 42 }
         #expect(result == 42)
     }

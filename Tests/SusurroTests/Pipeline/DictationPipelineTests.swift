@@ -98,7 +98,7 @@ struct DictationPipelineTests {
     ///   scripts/handsfree_join_eval.py (28 joins), set HF_EVAL_DIR to its
     ///   out-dir to run them.
     /// The audio is not committed (Matthew's voice); missing files are skipped.
-    @Test(arguments: [("handsfree_voice", "Fixtures/voice"), ("handsfree_eval", "$HF_EVAL_DIR")])
+    @Test(.tags(.localFixtures), arguments: [("handsfree_voice", "Fixtures/voice"), ("handsfree_eval", "$HF_EVAL_DIR")])
     func handsFreeReplayGolden(_ name: String, _ dir: String) throws {
         let golden = repoRoot.appendingPathComponent("Fixtures/golden")
         func lines(_ f: String) throws -> [[String: Any]] {

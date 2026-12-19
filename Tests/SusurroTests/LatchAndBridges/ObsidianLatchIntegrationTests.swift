@@ -6,7 +6,7 @@ import Testing
 /// throwaway note opened in a background tab (deleted afterwards). Obsidian
 /// is never brought forward; the user's active leaf is restored at once.
 /// Opt-in: SUSURRO_OBSIDIAN_IT=1 swift test --filter ObsidianLatchIntegration
-@Suite(.enabled(if: ProcessInfo.processInfo.environment["SUSURRO_OBSIDIAN_IT"] == "1"))
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["SUSURRO_OBSIDIAN_IT"] == "1"), .tags(.integration))
 struct ObsidianLatchIntegrationTests {
     static let note = "susurro-latch-it-scratch.md"
 

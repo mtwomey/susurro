@@ -54,7 +54,7 @@ private final class RecordingTarget: LatchTarget, @unchecked Sendable {
     }
 
     /// Defect 3: release is ordered after an in-flight insert, never during it.
-    @Test func releaseWaitsForInFlightInsert() async {
+    @Test(.tags(.timing)) func releaseWaitsForInFlightInsert() async {
         let t = RecordingTarget()
         t.insertDelay = 0.3
         let s = LatchSession(target: t)
