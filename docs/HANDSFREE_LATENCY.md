@@ -358,6 +358,16 @@ Still to check before a board build: Parakeet, and a browser textarea (WebKit/Ch
   System Events needed an approval that timed out, so I did not retry. Script:
   `~/.hermes/state/BEA-941/live_test_browser.sh`.
 
+## Streaming PoC, phase 3f: board try-out on the installed build ("works well")
+
+The board installed the test build (4e0067d) and turned streaming on, then answered the feedback
+form with "Works well - keep going toward a release". The installed app's log for the following
+~30 min covers real use in Ardia (Chromium, AXTextArea) with Cohere and Parakeet: 10 chunks,
+8 stream edits, 0 commit-guard failures, 0 corrections, 0 "not visible" waits. That stands in for
+the pending browser check on the Chromium path. The WebKit (Safari) path is still unverified live.
+Several chunks came back `outcome=empty` (nothing transcribed, 89-137 ms). That is the same as
+today's behaviour for non-speech audio, so it is not a streaming effect.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
