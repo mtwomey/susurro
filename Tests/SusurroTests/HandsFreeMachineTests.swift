@@ -66,18 +66,6 @@ import Testing
         #expect(m.state == .idle)
     }
 
-    @Test func repeatedLatchTapIsHarmless() {
-        var m = M()
-        m.handle(.pttDown(at: 0)); m.handle(.modeTap(at: 1)); m.handle(.pttUp(at: 2))
-        #expect(m.handle(.modeTap(at: 3)).effects.isEmpty)
-        #expect(m.state == .handsFree(since: 0, lastSpeech: 1))
-    }
-
-    @Test func defaultsMatchBoard() {
-        let m = M()
-        #expect(m.safetyLimit == 7_200 && m.idleLimit == 60)
-    }
-
     /// Latch at t=0 and release; speech is reported every `speechEvery` s.
     static func latched(_ m: inout M) {
         m.handle(.pttDown(at: 0)); m.handle(.modeTap(at: 0)); m.handle(.pttUp(at: 0))

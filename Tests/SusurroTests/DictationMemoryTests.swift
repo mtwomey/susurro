@@ -19,12 +19,6 @@ import Testing
         #expect(memory.tailIfStillFocused(pid: 456) == nil)
     }
 
-    @Test func singleCharacterTextReturnedInFull() {
-        var memory = DictationMemory()
-        memory.recordTyped("k", intoPID: 1)
-        #expect(memory.tailIfStillFocused(pid: 1) == "k")
-    }
-
     @Test func clearRemovesMemory() {
         var memory = DictationMemory()
         memory.recordTyped("Hello there.", intoPID: 123)

@@ -13,16 +13,6 @@ import Testing
         #expect(list.method(for: "com.apple.Safari") == nil)
         #expect(list.method(for: nil) == nil)
     }
-
-    @Test func entriesAreCodableForALaterRemoteList() throws {
-        let data = try JSONEncoder().encode(LatchAllowlist.bundled.entries)
-        let back = try JSONDecoder().decode([LatchCapability].self, from: data)
-        #expect(back == LatchAllowlist.bundled.entries)
-    }
-
-    @Test func notSupportedPill() {
-        #expect(LatchDelivery.notSupportedPill(appName: "Safari") == "Latching isn't supported in Safari")
-    }
 }
 
 @Suite struct LatchDeliveryTests {
@@ -126,8 +116,10 @@ final class FakeLatchTarget: LatchTarget, @unchecked Sendable {
         let json = #"[{"bundleID":"com.example.Editor","method":"vscodeSocket"},{"bundleID":"org.gnu.Emacs","method":"emacsServer"}]"#
         let entries = try JSONDecoder().decode([LatchCapability].self, from: Data(json.utf8))
         #expect(entries.map(\.method) == [BridgeID(rawValue: "vscodeSocket"), .emacsServer])
+        // The bundled list round-trips and encodes the bridge by its raw ID.
         let data = try JSONEncoder().encode(LatchAllowlist.bundled.entries)
         #expect(String(decoding: data, as: UTF8.self).contains(#""method":"emacsServer""#))
+        #expect(try JSONDecoder().decode([LatchCapability].self, from: data) == LatchAllowlist.bundled.entries)
     }
 
     @Test func pillNounComesFromTheBridge() {

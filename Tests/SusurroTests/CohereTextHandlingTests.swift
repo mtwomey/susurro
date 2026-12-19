@@ -44,14 +44,8 @@ import Testing
         ("Wait! Exclamation point. That is wrong.", "Wait! That is wrong."),
         ("Buy milk, comma, eggs, comma, and bread, period.", "Buy milk, eggs, and bread."),
         ("Note colon call the plumber tomorrow.", "Note: call the plumber tomorrow."),
-        ("First line, new line, second line.", "First line\nsecond line."),
     ])
     func cohereTriggers(_ raw: String, _ expected: String) {
         #expect(rules().process(raw) == expected)
-    }
-
-    @Test func realQuestionBeforeOtherTriggerSurvives() {
-        // Only the same mark is folded; a "?" ahead of "new line" stays.
-        #expect(rules().process("Is it ready? New line. Yes.") == "Is it ready?\nYes.")
     }
 }

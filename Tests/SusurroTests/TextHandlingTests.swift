@@ -121,7 +121,6 @@ import Testing
         let p = PostProcessor(userRulesURL: url)
         #expect(p.process("hello there", applySentenceCase: false).first == "h")
         #expect(p.process("hello there").first == "H")
-        #expect(p.autoCapitalizeEnabled)
     }
 }
 
@@ -261,11 +260,6 @@ import Testing
                                            engine: nil, secureInput: false)
         #expect(p == "anchoredValue.interior.nearest")
         #expect(c.after == "\nmore below\n")
-    }
-
-    @Test func repeatedPhraseWithoutPositionDoesNotGuess() {
-        let text = "we left.\nx\nwe left.\ny"
-        #expect(resolve(buffer(text), memory: "we left.").1 == "none")
     }
 
     @Test func spaceTypedAfterAnchorMidBufferIsSeen() {

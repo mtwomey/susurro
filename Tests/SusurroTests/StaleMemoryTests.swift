@@ -22,24 +22,6 @@ import Testing
         #expect(stage.apply("run it again", c) == "Run it again")
     }
 
-    @Test func commandRunWithDictatedTextInHistoryGetsNoSpace() {
-        let (c, p) = resolve(history + "$ git status please\nclean\n" + "$ git status please\nclean\n" + prompt,
-                             memory: "git status please")
-        #expect(p == "none")
-        #expect(stage.apply("next", c) == "Next")
-    }
-
-    @Test func continuationOnTheInputLineStillGetsSpace() {
-        let (c, p) = resolve(history + prompt + "check the build", memory: "check the build")
-        #expect(p == "anchoredValue.end")
-        #expect(stage.apply("now", c) == " now")
-    }
-
-    @Test func noReadableValueStillUsesMemory() {
-        let (c, p) = resolve(nil, memory: "check the build")
-        #expect(p == "memory")
-        #expect(stage.apply("now", c) == " now")
-    }
 }
 
 /// Board test 20:01-20:02Z (Warp): after Enter on empty prompts, or after

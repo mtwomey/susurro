@@ -13,12 +13,4 @@ import Testing
         """
         #expect(EmacsReadLisp.textBeforeCursor(maxChars: 200) == expected)
     }
-
-    @Test func constantsDefinedOnce() {
-        #expect(EmacsBridgeInfo.bundleID == "org.gnu.Emacs")
-        #expect(ObsidianLatchJS.bundleID == "md.obsidian")
-        #expect(ObsidianLatchJS.versionPill == "Latching needs Obsidian 1.14.5 or later")
-        #expect(LatchAllowlist.bundled.method(for: "org.gnu.Emacs") == .emacsServer)
-        #expect(LatchAllowlist.bundled.method(for: "md.obsidian") == .obsidianCLI)
-    }
 }

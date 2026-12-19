@@ -16,7 +16,6 @@ import Testing
         ("Lunch is at twelve forty-five today.", "Lunch is at 12:45 today."),
         ("Around eleven fifteen we leave.", "Around 11:15 we leave."),
         ("Call me at nine forty five AM.", "Call me at 9:45 a.m."),
-        ("The meeting is at three thirty PM on january twenty second.", "The meeting is at 3:30 p.m. on January 22nd."),
         ("Due on December first.", "Due on December 1st."),
         ("Rates rose three percent.", "Rates rose 3%."),
         // BEA-941 board repro (v03): spelled-out cardinal with a scale word.

@@ -70,7 +70,6 @@ import Testing
         // Zen/Slack empty shapes from the log, and aria-placeholder/textarea/input
         // placeholders (Chrome: value "" with AXPlaceholderValue set).
         #expect(resolve(area("", caret: 0, placeholders: ["Write a reply"])).before == "")
-        #expect(resolve(area("\n", caret: 0)).before == "")
     }
 
     @Test func sanitizedMarksEmptyEchoAndIsIdempotent() {

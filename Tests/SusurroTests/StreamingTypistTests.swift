@@ -12,12 +12,6 @@ import Testing
         return f
     }
 
-    @Test func firstPreviewTypesNothing() {
-        var s = StreamingTypist()
-        #expect(s.preview("Send the") == nil)
-        #expect(s.streamed.isEmpty)
-    }
-
     @Test func streamsWordsTwoPreviewsAgreeOnExcludingLastWord() {
         var s = StreamingTypist()
         _ = s.preview("Send the inv")
@@ -83,10 +77,12 @@ import Testing
         #expect(s.commit("a b c d.") == .init(deleteBackward: 0, text: "a b c d."))
     }
 
-    @Test(arguments: ["", "x"])
-    func emptyPreviewsAreHarmless(_ t: String) {
+    /// A first preview (empty, one word or several) types nothing.
+    @Test(arguments: ["", "x", "Send the"])
+    func firstAndEmptyPreviewsTypeNothing(_ t: String) {
         var s = StreamingTypist()
         #expect(s.preview(t) == nil)
+        #expect(s.streamed.isEmpty)
         #expect(s.preview("") == nil)
     }
 

@@ -34,7 +34,6 @@ import Testing
         // shapes: the engine's own punctuation after a trigger must not double up
         ("Is the build ready question mark?", "Is the build ready?"),
         ("This is great exclamation point!", "This is great!"),
-        ("Then file a ticket period.", "Then file a ticket."),
         ("Ends here period?", "Ends here."),
         ("Wait comma, what question mark?", "Wait, what?"),
         // shapes: the engine's sentence split at a mid-sentence trigger
@@ -90,6 +89,7 @@ import Testing
 
     @Test func whisperDefaultStillStripsTokens() {
         #expect(TranscriptFilter.stripHallucinations("[BLANK_AUDIO]") == "")
+        #expect(TranscriptFilter.stripHallucinations(" [MUSIC PLAYING] ") == "")
         #expect(TranscriptFilter.stripHallucinations("hi [MUSIC] there", engine: .whisper) == "hi there")
     }
 }

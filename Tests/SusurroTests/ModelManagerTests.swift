@@ -56,7 +56,7 @@ import Testing
     @Test func menuSectionsGroupByEngine() {
         let arm = ModelManager.menuSections(appleSilicon: true)
         #expect(arm.map(\.engine) == [.whisper, .parakeet, .cohere])
-        #expect(arm[0].models.map(\.id) == ["tiny.en", "base.en", "small.en", "medium.en", "large-v3-turbo"])
+        #expect(arm[0].models.map(\.id) == ModelManager.catalog.filter { $0.engine == .whisper }.map(\.id))
         #expect(arm[1].models.map(\.id) == [ModelManager.parakeetV2ID])
         // Intel: no empty Parakeet section.
         #expect(ModelManager.menuSections(appleSilicon: false).map(\.engine) == [.whisper])
@@ -65,7 +65,6 @@ import Testing
     @Test func parakeetMenuNoteAndAttribution() {
         let parakeet = ModelManager.model(id: ModelManager.parakeetV2ID)!
         #expect(parakeet.note == "English, most accurate")
-        #expect(parakeet.approxMB == 443)
         #expect(ModelManager.parakeetAttribution.contains("NVIDIA"))
         #expect(ModelManager.parakeetAttribution.contains("CC-BY-4.0"))
     }

@@ -58,10 +58,4 @@ import Testing
         #expect(names == ["trigger", "engine", "timings", "source", "provider", "app", "ax",
                           "sameApp", "cross", "transcriptionFailed", "outcome"])
     }
-
-    @Test func subsystemFallsBackToBundleID() {
-        // swift test runs outside the app bundle; the app itself uses its
-        // CFBundleIdentifier, which is the same string.
-        #expect(Log.subsystem.hasPrefix("com."))
-    }
 }

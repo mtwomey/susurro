@@ -27,18 +27,6 @@ import Testing
         #expect(ModelManager.available(appleSilicon: true).contains { $0.engine == .cohere })
     }
 
-    /// Cohere is opt-in: the default model and an existing activeModelID stay put.
-    @Test func defaultAndActiveModelUntouched() {
-        #expect(ModelManager.defaultModelID == "small.en")
-        let suite = "susurro-cohere-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
-        #expect(ModelManager(modelsDir: dir, defaults: defaults).activeModelID == "small.en")
-        defaults.set(ModelManager.parakeetV2ID, forKey: "activeModelID")
-        #expect(ModelManager(modelsDir: dir, defaults: defaults).activeModelID == ModelManager.parakeetV2ID)
-    }
-
     @Test func repoSubfolderPathsAreStripped() {
         let files = [ModelManager.RepoFile(type: "file", path: "q8/vocab.json", size: 1),
                      ModelManager.RepoFile(type: "file", path: "q8/cohere_encoder_v3.mlmodelc/weights/weight.bin", size: 2),

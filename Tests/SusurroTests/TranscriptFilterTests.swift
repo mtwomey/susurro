@@ -2,11 +2,6 @@ import Testing
 @testable import SusurroCore
 
 @Suite struct TranscriptFilterTests {
-    @Test func silenceHallucinationBecomesEmpty() {
-        #expect(TranscriptFilter.stripHallucinations("[BLANK_AUDIO]") == "")
-        #expect(TranscriptFilter.stripHallucinations(" [MUSIC PLAYING] ") == "")
-    }
-
     @Test func embeddedTokenRemoved() {
         #expect(TranscriptFilter.stripHallucinations("hello [inaudible] world")
                 == "hello world")

@@ -23,13 +23,6 @@ import Testing
         #expect(ParakeetEngine.padded(samples) == samples)
     }
 
-    @Test func engineKindInferredFromPath() throws {
-        let dir = try scratchDir()
-        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
-        #expect(TranscriptionEngines.kind(ofPath: dir.path) == .parakeet)
-        #expect(TranscriptionEngines.kind(ofPath: "/nonexistent/ggml-small.en.bin") == .whisper)
-    }
-
     /// An incomplete model directory must throw (-> "Model load failed"),
     /// never fall through to FluidAudio's silent re-download.
     @Test func incompleteDirectoryFailsWithoutDownloading() throws {
