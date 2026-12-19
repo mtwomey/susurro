@@ -12,6 +12,7 @@ public struct Settings: @unchecked Sendable {
         public static let copyToClipboard = "copyToClipboard"
         public static let smartSpacingEnabled = "smartSpacingEnabled"
         public static let formatNumbers = "formatNumbers"
+        public static let streamWhileSpeaking = "streamWhileSpeaking"
         public static let devFeedHook = "DevFeedHook"
         public static let pttKeyID = "pttKeyID"
         /// Stored under the pre-rename name so upgrades keep the choice.
@@ -54,6 +55,14 @@ public struct Settings: @unchecked Sendable {
     public var formatNumbers: Bool {
         get { defaults.object(forKey: Key.formatNumbers) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Key.formatNumbers) }
+    }
+
+    /// Experimental (BEA-941 streaming PoC): in hands-free, type agreed words
+    /// while still speaking and correct them in place at the chunk end. Off by
+    /// default; off = today's behaviour.
+    public var streamWhileSpeaking: Bool {
+        get { defaults.object(forKey: Key.streamWhileSpeaking) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.streamWhileSpeaking) }
     }
 
     /// Developer-only feed hook (no UI). Default off.

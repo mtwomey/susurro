@@ -19,6 +19,12 @@ import Testing
         ("The meeting is at three thirty PM on january twenty second.", "The meeting is at 3:30 p.m. on January 22nd."),
         ("Due on December first.", "Due on December 1st."),
         ("Rates rose three percent.", "Rates rose 3%."),
+        // BEA-941 board repro (v03): spelled-out cardinal with a scale word.
+        ("The invoice for one thousand two hundred and fifty is due on March third.",
+         "The invoice for 1,250 is due on March 3rd."),
+        ("We shipped three hundred units.", "We shipped 300 units."),
+        ("It cost twelve thousand three hundred and fifty dollars.", "It cost 12,350 dollars."),
+        ("About two million forty-two thousand people.", "About 2,042,000 people."),
     ])
     func rewritesTimesDatesAndDigitStrings(input: String, expected: String) {
         #expect(CohereNumberRules.apply(input) == expected)
@@ -28,6 +34,8 @@ import Testing
         "I have one of the best ideas, and no one came.",
         "We may first need to check.",
         "Call me at nine.",
+        "A hundred people came, and one of them stayed.",
+        "Thousands of them, hundreds more.",
         "One of them left at two.",
         "A couple of people came at seven.",
         "Give me one or two minutes.",

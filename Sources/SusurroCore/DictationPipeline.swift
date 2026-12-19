@@ -146,6 +146,27 @@ extension DictationPipeline {
         public var decisions: [String] = []
         public var typed = ""
         public var jointSeconds = 0.0
+        /// Per inserted chunk (BEA-941 latency sweep): cut sample (end of the
+        /// chunk's audio), last speech sample, transcription seconds, forced by cap.
+        public var chunkCutSample: [Int] = []
+        public var chunkLastSpeech: [Int] = []
+        public var chunkSeconds: [Double] = []
+        public var chunkForced: [Bool] = []
+        /// Streaming PoC replay (BEA-941, `stream: true`): the field text rebuilt
+        /// from the StreamingTypist edits (must equal `typed`), chars typed before
+        /// the chunk ended, corrections and Backspaced chars, split into
+        /// corrections caused by the chunk's join (lead/mark/case at its start)
+        /// and by changed words.
+        public var streamField = ""
+        public var streamEarlyChars = 0
+        public var streamWordCorrections = 0
+        public var streamJoinCorrections = 0
+        public var streamBackspaced = 0
+        public var streamPreviews = 0
+        /// Phase 2: joins decided early (at the first preview, from A's tail +
+        /// pause + B-so-far) and how many matched the end-of-chunk decision.
+        public var streamEarlyJoins = 0
+        public var streamEarlyJoinAgree = 0
     }
 
     /// Replay a recording the way the app's hands-free pump handles it:
@@ -153,9 +174,13 @@ extension DictationPipeline {
     /// alone, held marks decided from a joint clip, and the self-tracked text
     /// stage between pieces. Used by `susurro-cli --handsfree` and the golden
     /// tests (BEA-664).
-    public func replayHandsFree(_ samples: [Float], minPause: Double? = nil) throws -> HandsFreeReplay {
+    public func replayHandsFree(_ samples: [Float], minPause: Double? = nil, maxSegment: Double? = nil,
+                                capCutWindow: Double? = nil, stream: Bool = false,
+                                previewStep: Double = HandsFreeStreaming.previewStep, earlyJoin: Bool = true) throws -> HandsFreeReplay {
         var config = PauseSegmenter.Config()
         if let minPause { config.minPause = minPause }
+        if let maxSegment { config.maxSegment = maxSegment }
+        config.capCutWindow = capCutWindow
         var seg = PauseSegmenter(config: config)
         var cuts: [PauseSegmenter.Cut] = []
         var fed = 0
@@ -172,15 +197,63 @@ extension DictationPipeline {
             let s0 = HandsFreeJoin.trimmedStart(chunkStart: start, firstSpeech: cut.firstSpeech)
             let chunk = Array(samples[s0..<cut.sample]); start = cut.sample
             guard cut.hasSpeech else { continue }
+            // Streaming PoC: provisional transcripts of the chunk-so-far every
+            // `previewStep` s, fed to a StreamingTypist (lead/case as the fresh path).
+            var typist = StreamingTypist(lead: out.typed.isEmpty ? "" : " ")
+            var earlyDecision: HandsFreeJoin.Decision?
+            if stream {
+                let step = Int(previewStep * 16_000)
+                var k = 1
+                let before = out.typed
+                var render: (String) -> String = { t in
+                    before.isEmpty ? t : ContinuationCase().apply(t, InsertContext(before: before, source: .selfTracked))
+                }
+                while k * step < chunk.count - 4_800 {
+                    let partialAudio = Array(chunk[0..<(k * step)])
+                    let partial = clean(try engine.transcribe(samples: partialAudio))
+                    out.streamPreviews += 1
+                    // Phase 2: a mark is held from the previous chunk -> decide the
+                    // join now from A's tail + pause + B-so-far, so the streamed
+                    // span starts with the right mark/space/case.
+                    if k == 1, earlyJoin, let held = joiner.held, held.pid == 1, let previous = prev {
+                        let first = max(0, (cut.firstSpeech ?? s0) - s0)
+                        let clip = HandsFreeJoin.jointClip(a: previous.samples, aLastSpeechEnd: previous.lastSpeech,
+                                                           b: partialAudio, bFirstSpeechStart: min(first, partialAudio.count))
+                        let d = HandsFreeJoin.decide(previousBody: held.body, jointText: try jointText(clip, failedAsEmpty: false))
+                        earlyDecision = d
+                        out.streamEarlyJoins += 1
+                        switch d {
+                        case .sentenceBreak, .unmatched:
+                            typist.lead = String(held.mark) + " "; render = { $0 }
+                        case .continuation:
+                            typist.lead = " "
+                            render = { ContinuationCase().apply($0, InsertContext(before: "x", source: .selfTracked)) }
+                        }
+                    }
+                    if let e = typist.preview(partial, render: render) {
+                        out.streamField.removeLast(e.deleteBackward); out.streamField += e.text
+                        out.streamEarlyChars += e.text.count; out.streamBackspaced += e.deleteBackward
+                        if e.deleteBackward > 0 { out.streamWordCorrections += 1 }
+                    }
+                    k += 1
+                }
+            }
+            let tStart = Date()
             let text = clean(try engine.transcribe(samples: chunk))
+            let tSec = -tStart.timeIntervalSinceNow
             guard !text.isEmpty else { continue }
             out.chunks.append(text)
+            out.chunkCutSample.append(cut.sample)
+            out.chunkLastSpeech.append(cut.lastSpeech ?? cut.sample)
+            out.chunkSeconds.append(tSec)
+            out.chunkForced.append(cut.forced)
             let first = max(0, (cut.firstSpeech ?? s0) - s0)
             let lastS = min(chunk.count, max(0, (cut.lastSpeech ?? cut.sample) - s0))
             let current = ChunkAudio(samples: chunk, firstSpeech: first, lastSpeech: lastS)
             let previous = prev
             prev = current
             var jointTime: Duration?
+            let typedBefore = out.typed
             switch try handsFreeStep(joiner.accept(text, pid: 1), previous: previous, current: current,
                                      jointSeconds: &jointTime) {
             case .fresh(let t):
@@ -189,15 +262,44 @@ extension DictationPipeline {
                 out.typed += (out.typed.isEmpty ? "" : " ") + (out.typed.isEmpty ? t : ContinuationCase().apply(t, ctx))
             case .joined(_, let d, _, let joined):
                 out.decisions.append("\(d)")
+                if let earlyDecision, earlyDecision == d { out.streamEarlyJoinAgree += 1 }
                 out.typed += joined
             case .unresolved:
                 break
+            }
+            if stream {
+                let typedNow = String(out.typed.dropFirst(typedBefore.count))
+                let span = typist.streamed
+                let common = span.commonPrefix(with: typedNow).count
+                let e = typist.commit(typedNow)
+                if e.deleteBackward > 0 {
+                    // Divergence inside the lead + first word = the join (mark,
+                    // space, first-letter case); later = a changed word.
+                    let leadLen = span.prefix(while: { $0 == " " }).count
+                    let firstWordEnd = leadLen + (span.dropFirst(leadLen).firstIndex(of: " ").map {
+                        span.dropFirst(leadLen).distance(from: span.dropFirst(leadLen).startIndex, to: $0) } ?? span.count - leadLen)
+                    if common < firstWordEnd { out.streamJoinCorrections += 1 } else { out.streamWordCorrections += 1 }
+                }
+                out.streamField.removeLast(e.deleteBackward); out.streamField += e.text
+                out.streamBackspaced += e.deleteBackward
             }
             if let jointTime {
                 out.jointSeconds += Double(jointTime.components.seconds) + Double(jointTime.components.attoseconds) / 1e18
             }
         }
-        if let m = joiner.stop() { out.typed.append(m) }
+        if let m = joiner.stop() {
+            out.typed.append(m)
+            if stream { out.streamField.append(m) }
+        }
         return out
     }
+}
+
+
+/// Streaming (BEA-941) cadence shared by the app pump and the offline replay.
+public enum HandsFreeStreaming {
+    /// Seconds of new chunk audio between previews. 1.5 -> 1.0 s by board choice
+    /// (BEA-941): about 0.5 s less lag, final text unchanged (the commit is the normal pass).
+    public static let previewStep: Double = 1.0
+    public static var previewStepSamples: Int { Int(previewStep * 16_000) }
 }

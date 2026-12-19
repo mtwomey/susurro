@@ -23,6 +23,95 @@ final class DictationController {
     /// whether this failure is the one that ended the latch (pill once).
     var onLatchFailure: ((_ report: LatchSession.Report, _ pin: LatchPin) -> Void)?
 
+    // Streaming PoC (BEA-941 phase 3b, experimental toggle): the typist for
+    // the hands-free chunk being spoken, and a shown mark the stream retracted
+    // at its start (early continuation decision). nil = nothing streamed.
+    private(set) var stream: StreamingTypist?
+    private var streamDecision: HandsFreeJoin.Decision?
+    private var streamRetractedMark: Character?
+    private var streamBlocked = false
+
+    func resetStream() {
+        stream = nil; streamDecision = nil; streamRetractedMark = nil; streamBlocked = false
+    }
+
+    /// Text before the caret from a readable AX snapshot; nil when unreadable,
+    /// secure or a selection is active (streaming then stays off).
+    nonisolated static func textBeforeCursor(_ s: FieldSnapshot?) -> String? {
+        guard let s, !s.secure else { return nil }
+        if let m = s.markerBefore { return m }
+        guard let v = s.value, let sel = s.selection, sel.length == 0 else { return nil }
+        let ns = v as NSString
+        guard sel.location <= ns.length else { return nil }
+        return ns.substring(to: sel.location)
+    }
+
+    /// One streaming preview of the chunk being spoken (runs as an insertion
+    /// queue job, so never between a chunk and its commit). Types only words
+    /// two previews agree on, only into a readable field whose text before the
+    /// caret still ends with the span already streamed.
+    func streamPreview(_ partial: HFChunk, pid: pid_t, bundleID: String?, hfToken: Int) async {
+        guard settings.streamWhileSpeaking, settings.smartSpacingEnabled, !streamBlocked,
+              !IsSecureEventInputEnabled(), let lease = engine() else { return }
+        let engine = lease.engine
+        let pipeline = DictationPipeline(engine: engine, postProcessor: postProcessor, cleaner: nil,
+                                         formatNumbers: settings.formatNumbers)
+        let held = joiner.held, previous = prevChunk, first = stream == nil
+        let out: (String, HandsFreeJoin.Decision?)? = await Task.detached(priority: .userInitiated) {
+            defer { withExtendedLifetime(lease) {} }
+            guard let raw = try? engine.transcribe(samples: partial.samples) else { return nil }
+            var decision: HandsFreeJoin.Decision?
+            if first, let held, held.shown, let previous {
+                let clip = HandsFreeJoin.jointClip(a: previous.samples, aLastSpeechEnd: previous.lastSpeech,
+                                                   b: partial.samples, bFirstSpeechStart: partial.firstSpeech)
+                if let joint = try? pipeline.jointText(clip) {
+                    decision = HandsFreeJoin.decide(previousBody: held.body, jointText: joint)
+                }
+            }
+            return (pipeline.clean(raw), decision)
+        }.value
+        guard let (text, decision) = out, !text.isEmpty, gate.isCurrent(hfToken),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+        // A held mark that was never shown means an unreadable field: no streaming.
+        if let held = joiner.held, !held.shown { return }
+        guard let before = Self.textBeforeCursor(await FocusedFieldReader.read(pid: pid, bundleID: bundleID)) else {
+            return
+        }
+        var typist = stream ?? StreamingTypist()
+        if first { streamDecision = decision }
+        guard before.hasSuffix(typist.streamed) else {
+            streamBlocked = true   // cursor moved / field changed: stop streaming this chunk
+            Log.handsfree.event("stream guard failed - streaming stopped for this chunk")
+            return
+        }
+        var effBefore = String(before.dropLast(typist.streamed.count))
+        var retract = 0
+        if typist.streamed.isEmpty, streamRetractedMark == nil, streamDecision == .continuation,
+           let held = joiner.held, held.shown, effBefore.last == held.mark {
+            effBefore.removeLast(); retract = 1
+        }
+        let stage = TextHandlingStage.standard(smartSpacing: true, autoCapitalize: postProcessor.autoCapitalizeEnabled)
+        let ctx = InsertContext(before: effBefore, source: .accessibility, pid: pid, engine: engine.kind,
+                                secureInput: false)
+        defer { stream = typist }
+        guard let edit = typist.preview(text, render: { stage.apply($0, ctx) }) else { return }
+        if retract == 1, let mark = joiner.held?.mark { streamRetractedMark = mark }
+        let result = executor.insert(edit.text, deleteBackward: edit.deleteBackward + retract, frontmostPID: pid,
+                                     secureInput: false, copyToClipboard: false, position: nil,
+                                     continuesTail: true)
+        Log.handsfree.event("stream edit typed=\(edit.text.count) deleted=\(edit.deleteBackward + retract) ok=\(result.typed)")
+        // Hold the queue until the field shows the edit (live run: a commit's
+        // AX read right after a stream edit saw the field without it and the
+        // guard failed). Up to ~400 ms.
+        let want = typist.streamed
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(50))
+            if let now = Self.textBeforeCursor(await FocusedFieldReader.read(pid: pid, bundleID: bundleID)),
+               now.hasSuffix(want) { return }
+        }
+        Log.handsfree.event("stream edit not visible in the field after 400 ms")
+    }
+
     private enum LatchPlan {
         case insert(text: String, before: String, record: DictationRecord)
         case contextFailed(text: String, failure: LatchFailure, record: DictationRecord)
@@ -247,7 +336,7 @@ final class DictationController {
                 // Accessibility read of the focused field, self-tracked memory as
                 // the fallback, unknown = empty field. The AX read only counts if
                 // the same app is still frontmost. Field text is never logged.
-                let context: InsertContext
+                var context: InsertContext
                 var provider = "off"
                 if self.settings.smartSpacingEnabled {
                     let sameApp = frontmostPID != nil && frontmostPID == releasePID
@@ -262,6 +351,22 @@ final class DictationController {
                     context = InsertContext(before: nil, source: .none, pid: frontmostPID,
                                             engine: engine.kind, secureInput: secureInputActive)
                 }
+                // Streaming PoC (BEA-941): plan against the field as if nothing
+                // was streamed, then reconcile with what is physically there.
+                var streamSpan: (physical: String, base: String)?
+                var streamFallback: String?
+                if isHandsFree, let typist = self.stream, !typist.streamed.isEmpty {
+                    if let physical = context.before, physical.hasSuffix(typist.streamed) {
+                        var base = String(physical.dropLast(typist.streamed.count))
+                        if let mark = self.streamRetractedMark { base.append(mark) }
+                        context.before = base
+                        streamSpan = (physical, base)
+                    } else {
+                        streamFallback = typist.streamed
+                        Log.handsfree.event("stream commit guard failed - typing the rest fresh")
+                    }
+                }
+                if isHandsFree { self.resetStream() }
                 let stage = TextHandlingStage.standard(smartSpacing: self.settings.smartSpacingEnabled,
                                                        autoCapitalize: autoCapitalize)
                 // The insert decisions are pure (SusurroCore InsertPlan,
@@ -274,10 +379,23 @@ final class DictationController {
                     cross: self.xPrev.map { ($0.record, crossDecision) },
                     startedAt: startedAt, fieldValue: fieldRead?.value)
                 plan.notes.forEach { Log.textHandling.event($0) }
-                guard case .insert(let text, let deleteCount) = plan.action else {
+                guard case .insert(var text, var deleteCount) = plan.action else {
                     record.outcome = .notInserted
                     record.emit()
                     return
+                }
+                if let span = streamSpan {
+                    let edit = StreamingTypist.reconcile(physicalBefore: span.physical, base: span.base,
+                                                         deleteCount: deleteCount, text: text)
+                    if edit.deleteBackward > 0 { Log.handsfree.event("stream correction deleted=\(edit.deleteBackward)") }
+                    text = edit.text; deleteCount = edit.deleteBackward
+                } else if let streamed = streamFallback {
+                    // Cursor moved after streaming: don't retype the streamed words.
+                    let core = streamed.trimmingCharacters(in: .whitespaces)
+                    if let r = text.range(of: core, options: [.caseInsensitive]),
+                       text.distance(from: text.startIndex, to: r.lowerBound) <= 3 {
+                        text = String(text[r.upperBound...]); deleteCount = 0
+                    }
                 }
                 let showingMark = plan.markShown
                 // Logged once per dictation, after insertion, with per-stage
