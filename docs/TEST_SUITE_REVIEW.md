@@ -79,3 +79,18 @@ The voice-clip goldens run only where `Fixtures/voice/*.wav` exist (the main che
 4. **Reorganise by feature.** Files map to what the app does today: Dictation pipeline, Text handling and insertion, Hands-free (machine, segmenter, join, streaming), Latch and bridges, Engines and models, Settings. Misplaced tests move with their feature.
 5. **Fill the top gaps.** Gaps 1–5 above, starting with the streaming guard and the recorder format check, since those are the 0.3.x risk areas.
 6. **Tag slow and opt-in tests.** Use `.tags(.timing)`, `.tags(.integration)` and `.tags(.localFixtures)` so it is visible what CI does and doesn't run.
+
+## Outcome (branch `next`, board comment be3b0143)
+
+Done in 6 commits, 8675420..5d0c2df: 377 → 263 test functions, all passing in about 4.6 s.
+1. Removed the unused code and its tests (377 → 324).
+2. Removed the duplicates and trivial checks (→ 308).
+3. Merged near-identical tests into argument tables (→ 246 functions, 288 cases).
+4. Reorganised the tests into feature folders: Pipeline, TextAndInsertion, HandsFree, LatchAndBridges, Engines and Settings.
+5. Added tests for the gaps (→ 263): the 0.8 s pause boundary, the AudioRecorder format check (via a pure `AudioRecorder.validate`), the InsertPlan cross-join and shown-mark branches, and the PieceTyper, InsertExecutor, HandsFreeMachine and DictationMemory gaps.
+6. Tagged the tests `.timing`, `.integration` and `.localFixtures`, documented in Tests/README.md.
+
+Still open:
+- The streaming guard in the app target is untested; testing it needs an app-target refactor.
+- CohereEngine's silence path is untested because it needs a loaded model. The speech-energy check it uses is tested.
+- The Format Numbers vs Parakeet question is undecided, so behaviour is unchanged.
