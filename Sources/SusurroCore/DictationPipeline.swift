@@ -176,7 +176,7 @@ extension DictationPipeline {
     /// tests (BEA-664).
     public func replayHandsFree(_ samples: [Float], minPause: Double? = nil, maxSegment: Double? = nil,
                                 capCutWindow: Double? = nil, stream: Bool = false,
-                                previewStep: Double = 1.5, earlyJoin: Bool = true) throws -> HandsFreeReplay {
+                                previewStep: Double = HandsFreeStreaming.previewStep, earlyJoin: Bool = true) throws -> HandsFreeReplay {
         var config = PauseSegmenter.Config()
         if let minPause { config.minPause = minPause }
         if let maxSegment { config.maxSegment = maxSegment }
@@ -293,4 +293,13 @@ extension DictationPipeline {
         }
         return out
     }
+}
+
+
+/// Streaming (BEA-941) cadence shared by the app pump and the offline replay.
+public enum HandsFreeStreaming {
+    /// Seconds of new chunk audio between previews. 1.5 -> 1.0 s by board choice
+    /// (BEA-941): about 0.5 s less lag, final text unchanged (the commit is the normal pass).
+    public static let previewStep: Double = 1.0
+    public static var previewStepSamples: Int { Int(previewStep * 16_000) }
 }

@@ -215,6 +215,7 @@ do {
             recorder?.reset()
             let r = try pipeline.replayHandsFree(samples, minPause: minPause, maxSegment: maxSegment,
                                                    capCutWindow: capCutWindow, stream: streamReplay,
+                                                   previewStep: Double(ProcessInfo.processInfo.environment["SUSURRO_PREVIEW_STEP"] ?? "") ?? HandsFreeStreaming.previewStep,
                                                    earlyJoin: ProcessInfo.processInfo.environment["SUSURRO_STREAM_LATE_JOIN"] == nil)
             if let recorder, let recordPath {
                 let line = try JSONSerialization.data(withJSONObject: ["file": (path as NSString).lastPathComponent,

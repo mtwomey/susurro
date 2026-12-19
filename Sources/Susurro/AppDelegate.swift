@@ -382,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = hfEvent(.tick(at: now))
     }
 
-    /// Streaming PoC (BEA-941): every 1.5 s of the chunk being spoken, queue
+    /// Streaming PoC (BEA-941): every HandsFreeStreaming.previewStep s of the chunk being spoken, queue
     /// one preview — only when nothing else is queued, never latched.
     private var hfLastPreviewSamples = 0
     private func hfMaybeStreamPreview() {
@@ -392,7 +392,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let n = partial.samples.count
-        guard n >= 24_000, n - hfLastPreviewSamples >= 24_000 || n < hfLastPreviewSamples else { return }
+        let step = HandsFreeStreaming.previewStepSamples
+        guard n >= step, n - hfLastPreviewSamples >= step || n < hfLastPreviewSamples else { return }
         hfLastPreviewSamples = n
         let generation = dictation.gate.token, bundleID = hfBundleID
         insertionQueue.enqueue(isCurrent: { [weak self] in self?.dictation.gate.isCurrent(generation) ?? false }) {

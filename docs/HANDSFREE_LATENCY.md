@@ -378,6 +378,24 @@ is dropped) is stored and kept. Where the field can't be read, and in latch mode
 fields, behaviour is the same as before. Open risk: Safari/WebKit, Electron and Whisper streaming
 are not yet verified live.
 
+## Streaming preview step 1.5 s -> 1.0 s (board choice)
+
+The board chose a check every 1.0 s (comment 0b691d35). This is `HandsFreeStreaming.previewStep`,
+shared by the app pump and the replay. The CLI env `SUSURRO_PREVIEW_STEP` overrides it for
+comparisons. Offline replay, 0.8 s pause:
+
+| Engine / set | Typed before chunk end, 1.5 s -> 1.0 s | Word corrections | Final text == today |
+|---|---|---|---|
+| Cohere, voice (2 x 60 s) | 49% -> 62% | 1 -> 2 | 2/2 both |
+| Cohere, say (3 x 30 s) | 84% -> 89% | 9 -> 12 | 3/3 both |
+| Parakeet, voice1* | 47% -> 57% | 1 -> 1 | 1/1 both |
+| Parakeet, say | 61% -> 77% | 3 -> 7 | 3/3 both |
+
+*Parakeet voice2 output was lost to the E5RT stderr glue in this quick run.
+
+Final text is unchanged by construction: the commit is the normal pass. Previews per minute rise
+about 1.55x.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
