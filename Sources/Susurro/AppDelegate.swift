@@ -191,6 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             overlay.show()
         } catch {
             Log.dictation.failure("recorder.start failed: \(error)")
+            toast.show("Couldn't start the microphone (\(error)) — check the input device in Sound settings")
         }
     }
 

@@ -4,7 +4,13 @@ import Foundation
 /// Captures microphone audio into an in-memory 16 kHz mono Float32 buffer —
 /// whisper's input format. No temp files, no external processes.
 public final class AudioRecorder: @unchecked Sendable {
-    private let engine = AVAudioEngine()
+    /// Rebuilt for every recording (BEA-941 AirPods report): a long-lived
+    /// engine keeps the input node's format from the device it first saw
+    /// (e.g. 48 kHz), and after the default input changes (AirPods: 24 kHz)
+    /// `installTap` raises an Objective-C exception ("Failed to create tap due
+    /// to format mismatch") that Swift can't catch, so every key press failed
+    /// silently until relaunch. A fresh engine binds to the current default input.
+    private var engine = AVAudioEngine()
     private var converter: AVAudioConverter?
     private var samples: [Float] = []
     private let lock = NSLock()
@@ -20,7 +26,23 @@ public final class AudioRecorder: @unchecked Sendable {
 
     private var configObserver: NSObjectProtocol?
 
+    public enum StartError: Error, CustomStringConvertible {
+        case noInputDevice
+        case formatMismatch(tap: Double, hardware: Double)
+        public var description: String {
+            switch self {
+            case .noInputDevice: return "no input device"
+            case let .formatMismatch(tap, hw): return "input format mismatch (tap \(tap) Hz, hardware \(hw) Hz)"
+            }
+        }
+    }
+
     public init() {
+        observe(engine)
+    }
+
+    private func observe(_ engine: AVAudioEngine) {
+        if let configObserver { NotificationCenter.default.removeObserver(configObserver) }
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
             object: engine,
@@ -43,8 +65,16 @@ public final class AudioRecorder: @unchecked Sendable {
         samples.removeAll(keepingCapacity: true)
         lock.unlock()
 
+        engine = AVAudioEngine()
+        observe(engine)
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
+        let hardware = input.inputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw StartError.noInputDevice }
+        // installTap would raise an uncatchable exception on a mismatch; fail as a Swift error instead.
+        guard hardware.sampleRate == 0 || hardware.sampleRate == inputFormat.sampleRate else {
+            throw StartError.formatMismatch(tap: inputFormat.sampleRate, hardware: hardware.sampleRate)
+        }
         guard let targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: Double(WhisperEngine.sampleRate),
