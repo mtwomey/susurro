@@ -11,8 +11,10 @@ public struct PauseSegmenter: Sendable {
     public struct Config: Sendable, Equatable {
         public var sampleRate: Int = 16_000
         public var frameMs: Int = 20
-        /// Silence this long, after enough speech, ends a segment.
-        public var minPause: Double = 1.0
+        /// Silence this long, after enough speech, ends a segment. 0.8 s
+        /// (was 1.0, raised from 0.7 for BEA-657 joins) by board choice on
+        /// BEA-941: text ~0.9 s sooner, no measured accuracy/join cost.
+        public var minPause: Double = 0.8
         /// Speech needed in a segment before a pause may end it. Low enough
         /// for a single short word ("Yes." is ~0.4 s of speech frames; the
         /// board's device test found 0.6 s left one-word chunks waiting until

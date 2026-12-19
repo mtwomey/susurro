@@ -1,6 +1,11 @@
 # Hands-free latency: chunk length and pause vs accuracy (BEA-941)
 
-Status: MEASURED (48 cells, 3 engines; Parakeet re-run after a parser fix). No defaults have changed: the board picks on BEA-941.
+Status: DECIDED (board, BEA-941 comment 3bf42a6b). minPause is 1.0 -> 0.8 s (10 s cap unchanged), and a streaming
+proof of concept is next. Join check at 0.8 (`scripts/handsfree_join_eval.py --min-pause 0.8`,
+history/HANDSFREE_JOINS_EVAL_minpause0.8.txt): every clean set is 100% (voice-break 12/12, voice-mid 6/6,
+say 12/12), and the words match the per-chunk words. The 3 dirty-clip cases (v08 spoken retake) were 3/3 at
+1.0 and 0/3 at 0.8: the retake's own pauses now cut the clip into 3 pieces, which the scorer can't grade.
+The typed text is still sensible ("...at 245. This one's messed up. The server rebooted at 2:47 a.m. ...").
 
 ## Question
 
