@@ -347,6 +347,17 @@ defaults were restored and the scratch file removed afterwards.
 
 Still to check before a board build: Parakeet, and a browser textarea (WebKit/Chromium marker path).
 
+## Streaming PoC, phase 3e: Parakeet live run; browser check pending
+
+- Parakeet (TextEdit, voice1, same setup as 3d): 23 stream edits typed 474 of 774 chars (61%) before
+  their chunk ended. 0 Backspaces, 0 corrections, 0 guard failures. The final text is correct and in
+  Parakeet's own number style ("one thousand two hundred and fifty" and "two forty five" stay words:
+  number formatting is Cohere-only by design).
+- Browser textarea (Safari): not done. Safari focused the address bar (AXTextField) after opening the
+  scratch page, so the script aborted before feeding, as designed. Moving focus into the page through
+  System Events needed an approval that timed out, so I did not retry. Script:
+  `~/.hermes/state/BEA-941/live_test_browser.sh`.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
