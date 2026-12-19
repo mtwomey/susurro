@@ -97,13 +97,14 @@ release: dist
 		exit 1; \
 	fi
 	@test -f $(CASK) || { echo "✗ $(CASK) not found — clone the tap next to this repo"; exit 1; }
+	@test -s docs/release-notes/$(VERSION).md || { echo "✗ docs/release-notes/$(VERSION).md missing — write user-facing notes (New / Improved / Fixed / Known limits) first"; exit 1; }
 	$(eval SHA := $(shell shasum -a 256 $(ZIP) | awk '{print $$1}'))
 	@echo "Version : $(VERSION)"
 	@echo "SHA256  : $(SHA)"
 	@sed -i '' "s/^  version \".*\"/  version \"$(VERSION)\"/" $(CASK)
 	@sed -i '' "s/^  sha256 \".*\"/  sha256 \"$(SHA)\"/" $(CASK)
 	@echo "✓ Pinned in $(CASK)"
-	@gh release create "v$(VERSION)" $(ZIP) --title "$(APP_NAME) $(VERSION)" --generate-notes \
+	@gh release create "v$(VERSION)" $(ZIP) --title "$(APP_NAME) $(VERSION)" --notes-file docs/release-notes/$(VERSION).md \
 		$(if $(findstring -,$(VERSION)),--prerelease,)
 	@echo "✓ Published release v$(VERSION)"
 	@git -C $(TAP) commit -qam "Bump to $(VERSION)" && git -C $(TAP) push -q
