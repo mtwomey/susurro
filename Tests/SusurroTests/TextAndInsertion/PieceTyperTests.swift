@@ -132,4 +132,34 @@ final class StaleCaretField: PieceSink {
         for piece in specimenPieces { _ = old.post(piece) }
         #expect(old.text == "of time.")
     }
+
+    /// A piece whose keystrokes can't be built: the report says so and the
+    /// rest of the chunk is typed blind (its caret offset is unknown now).
+    @MainActor final class FailingPostField: PieceSink {
+        var text = ""
+        var posts = 0
+        let failAt: Int
+        init(failAt: Int) { self.failAt = failAt }
+        func post(_ piece: TypingPiece) -> Bool {
+            defer { posts += 1 }
+            if posts == failAt { return false }
+            switch piece {
+            case .text(let s): text += s
+            case .newline: text += "\n"
+            }
+            return true
+        }
+        func caret() -> Int? { text.utf16.count }
+        func setCaret(_ offset: Int) -> Bool { false }
+        func pause(_ microseconds: UInt32) {}
+    }
+
+    @Test func failedPostMarksReportAndGoesBlind() {
+        let field = FailingPostField(failAt: 1)
+        let report = PieceTyper.type(Self.chunk, into: field)   // 5 pieces
+        #expect(!report.ok)
+        #expect(report.pieces == 5 && field.posts == 5)
+        #expect(report.verified == 1 && report.blind == 3 && report.unresolved == 0)
+        #expect(field.text == " " + Self.chunk.dropFirst(19))   // piece 2 ("but occasionally, ") lost
+    }
 }

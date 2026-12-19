@@ -41,6 +41,20 @@ import Testing
         #expect(cuts.isEmpty)
     }
 
+    /// The shipped 0.8 s minPause (BEA-941): a 0.7 s gap keeps one segment,
+    /// a 0.9 s gap cuts inside the gap.
+    @Test(arguments: [(0.7, false), (0.9, true)])
+    func defaultMinPauseBoundary(_ gap: Double, _ cuts: Bool) {
+        var s = PauseSegmenter()
+        #expect(s.config.minPause == 0.8)
+        let found = s.append(Self.tone(1.5) + Self.silence(gap) + Self.tone(1.0))
+        #expect(found.count == (cuts ? 1 : 0), "\(found)")
+        if let c = found.first {
+            #expect(c.hasSpeech)
+            #expect(c.sample > Int(1.5 * 16_000) && c.sample <= Int((1.5 + gap) * 16_000))
+        }
+    }
+
     @Test func singleShortWordIsCutAtThePause() {
         // Board device test (BEA-651): one short word then a pause must be
         // typed at the pause, not held until the forced cap.

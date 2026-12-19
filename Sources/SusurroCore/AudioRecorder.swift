@@ -26,7 +26,7 @@ public final class AudioRecorder: @unchecked Sendable {
 
     private var configObserver: NSObjectProtocol?
 
-    public enum StartError: Error, CustomStringConvertible {
+    public enum StartError: Error, Equatable, CustomStringConvertible {
         case noInputDevice
         case formatMismatch(tap: Double, hardware: Double)
         public var description: String {
@@ -39,6 +39,18 @@ public final class AudioRecorder: @unchecked Sendable {
 
     public init() {
         observe(engine)
+    }
+
+    /// The start-time format check, kept pure for tests. No input device: the
+    /// tap format has no rate or no channels. installTap would raise an
+    /// uncatchable exception when the hardware rate differs from the tap's
+    /// (e.g. AirPods at 24 kHz on an engine bound to 48 kHz), so fail as a
+    /// Swift error instead. A hardware rate of 0 (unknown) is accepted.
+    static func validate(tapRate: Double, channels: UInt32, hardwareRate: Double) throws {
+        guard tapRate > 0, channels > 0 else { throw StartError.noInputDevice }
+        guard hardwareRate == 0 || hardwareRate == tapRate else {
+            throw StartError.formatMismatch(tap: tapRate, hardware: hardwareRate)
+        }
     }
 
     private func observe(_ engine: AVAudioEngine) {
@@ -70,11 +82,8 @@ public final class AudioRecorder: @unchecked Sendable {
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
         let hardware = input.inputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw StartError.noInputDevice }
-        // installTap would raise an uncatchable exception on a mismatch; fail as a Swift error instead.
-        guard hardware.sampleRate == 0 || hardware.sampleRate == inputFormat.sampleRate else {
-            throw StartError.formatMismatch(tap: inputFormat.sampleRate, hardware: hardware.sampleRate)
-        }
+        try Self.validate(tapRate: inputFormat.sampleRate, channels: inputFormat.channelCount,
+                          hardwareRate: hardware.sampleRate)
         guard let targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: Double(WhisperEngine.sampleRate),

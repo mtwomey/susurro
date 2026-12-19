@@ -67,4 +67,23 @@ import Testing
         glued.recordTyped(" Today I plan.", intoPID: 1)
         #expect(glued.tailIfStillFocused(pid: 1) == "ride. Today I plan.".suffix(16).description)
     }
+
+    /// recordDeletedBackward shrinks the remembered position with the tail,
+    /// ignores a zero count, and never goes below zero.
+    @Test func deletedBackwardMovesPosition() {
+        var m = DictationMemory()
+        m.recordTyped("abc.", intoPID: 1, position: ValuePosition(caretOffset: 10, valueLength: 12))
+        m.recordDeletedBackward(0, inPID: 1)
+        #expect(m.insertionIfStillFocused(pid: 1)
+                == RememberedInsertion(tail: "abc.", position: ValuePosition(caretOffset: 10, valueLength: 12)))
+        m.recordDeletedBackward(1, inPID: 1)
+        #expect(m.insertionIfStillFocused(pid: 1)
+                == RememberedInsertion(tail: "abc", position: ValuePosition(caretOffset: 9, valueLength: 11)))
+        m.recordDeletedBackward(20, inPID: 1)
+        #expect(m.insertionIfStillFocused(pid: 1)
+                == RememberedInsertion(tail: "", position: ValuePosition(caretOffset: 0, valueLength: 0)))
+        var fresh = DictationMemory()
+        fresh.recordDeletedBackward(1, inPID: 1)   // nothing remembered: still nothing
+        #expect(fresh.insertionIfStillFocused(pid: 1) == nil)
+    }
 }

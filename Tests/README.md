@@ -9,7 +9,7 @@ All tests use swift-testing (`@Test`, `@Suite`, `@Test(arguments:)`) and live in
 | `TextAndInsertion/` | text stage, field context providers, dictation memory, cross-dictation joins, insert plan/executor/queue, piece typing |
 | `HandsFree/` | hands-free state machine, session, pause segmenter, chunk joins, streaming typist |
 | `LatchAndBridges/` | latch policy/session/tokens, Emacs and Obsidian bridges, transports, live bridge integration tests |
-| `Engines/` | engine catalog, engine slot, model manager, Cohere and Parakeet engines |
+| `Engines/` | engine catalog, engine slot, model manager, Cohere and Parakeet engines, the recorder's start-time format check |
 | `Settings/` | the `Settings` façade and `Tuning` defaults |
 
 `TestSupport.swift` holds shared helpers (`repoRoot`), `Tags.swift` the tags below.

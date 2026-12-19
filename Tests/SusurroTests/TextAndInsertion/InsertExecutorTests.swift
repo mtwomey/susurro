@@ -84,4 +84,17 @@ final class FakeClipboard: Clipboard {
         ex.typeHeldMark("?", sessionPID: 7)
         #expect(inserter.log == ["type:."])
     }
+
+    /// No frontmost app: nothing to retract against or remember; the tail
+    /// is cleared so it can't leak into whatever field comes next.
+    @Test func unknownFrontmostAppClearsMemory() {
+        let ex = executor
+        _ = ex.insert("before.", deleteBackward: 0, frontmostPID: 7, secureInput: false,
+                      copyToClipboard: false, position: nil, continuesTail: true)
+        let r = ex.insert(" next", deleteBackward: 1, frontmostPID: nil, secureInput: false,
+                          copyToClipboard: false, position: nil, continuesTail: true)
+        #expect(r.typed && !r.recorded && r.toast == nil)
+        #expect(inserter.log == ["type:before.", "type: next"])
+        #expect(ex.memory.tailIfStillFocused(pid: 7) == nil)
+    }
 }

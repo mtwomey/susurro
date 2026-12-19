@@ -100,6 +100,17 @@ import Testing
         m.handle(.pttDown(at: 0)); m.handle(.modeTap(at: 0)); m.handle(.pttUp(at: 0))
     }
 
+    /// The warning can't lead by more than either limit (it would fire at
+    /// once, or before the session even started).
+    @Test(arguments: [
+        (safety: 7_200.0, idle: 60.0, lead: 10.0, clamped: 10.0),
+        (safety: 5.0, idle: 60.0, lead: 10.0, clamped: 5.0),
+        (safety: 7_200.0, idle: 3.0, lead: 10.0, clamped: 3.0),
+    ] as [(safety: Double, idle: Double, lead: Double, clamped: Double)])
+    func warningLeadIsClampedToLimits(_ c: (safety: Double, idle: Double, lead: Double, clamped: Double)) {
+        #expect(M(safetyLimit: c.safety, idleLimit: c.idle, warningLead: c.lead).warningLead == c.clamped)
+    }
+
     @Test func idleWarningThenStop() {
         var m = M(safetyLimit: 7_200, idleLimit: 60, warningLead: 10)
         Self.latched(&m)
