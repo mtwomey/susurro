@@ -307,6 +307,26 @@ Not done yet: a live check. The dev feed hook is push-to-talk only. Next: a dev 
 into hands-free at real-time pace, then a TextEdit + browser run with AX read-back and the
 `stream edit/correction` log lines, then a test build for the board.
 
+## Streaming PoC, phase 3c: hands-free dev feed + first live run (inconclusive)
+
+- Dev hook `com.susurro.dev.feedHandsFreeWAV` (object "<frontmost bundle id>|<wav>", DevFeedHook only).
+  It runs a real hands-free session fed from the WAV at real-time pace through a `WavPlaybackSource`,
+  with the same pump, previews, chunk jobs and end of session as the microphone path. It refuses when
+  a session is running or the expected app is not frontmost.
+- First live run (test build `make app`, signed with the same "Susurro Dev" identity as the installed
+  app, so the same TCC grants; Cohere; voice1, 60 s; scratch TextEdit doc):
+  - The streaming path worked once. The first preview typed "The meeting is at 3:30" (22 chars) into
+    the document before the chunk ended.
+  - After that, every chunk's AX read reported the focused element as `AXSheet`, and the context
+    fell back to self-tracked memory. So the commit guard correctly refused to reconcile ("stream
+    commit guard failed - typing the rest fresh"). The 11 chunks were typed blind into the sheet,
+    not the document. The scratch document was then closed without saving, and no file was written
+    (checked).
+  - The run is inconclusive about streaming. The scratch-doc setup (AppleScript `make new document
+    with properties {name:...}`) left a sheet focused. Next run: open a real file
+    (`open -a TextEdit /tmp/bea941.txt`), assert that the AX focused role is AXTextArea before
+    feeding, and repeat with Parakeet, Cohere and a browser textarea.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.

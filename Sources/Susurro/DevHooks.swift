@@ -17,11 +17,35 @@ final class DevHooks {
     /// Queue `samples` as one push-to-talk dictation into (pid, bundleID).
     private let feed: ([Float], pid_t?, String?) -> Void
     private let probeInputs: (pid_t) -> ProbeInputs
+    /// BEA-941: run `samples` as a hands-free session (real-time pace).
+    var handsFreeFeed: (([Float]) -> Void)?
 
     init(feed: @escaping ([Float], pid_t?, String?) -> Void,
          probeInputs: @escaping (pid_t) -> ProbeInputs) {
         self.feed = feed
         self.probeInputs = probeInputs
+    }
+
+    /// Dev hook (BEA-941): `com.susurro.dev.feedHandsFreeWAV`, object =
+    /// "<expected frontmost bundle id>|<wav path>". Same DevFeedHook switch and
+    /// the same frontmost-app guard as the push-to-talk feed.
+    private func installHandsFreeFeed() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.susurro.dev.feedHandsFreeWAV"), object: nil, queue: .main
+        ) { [weak self] note in
+            guard let payload = note.object as? String, let bar = payload.firstIndex(of: "|") else { return }
+            let expected = String(payload[..<bar]), path = String(payload[payload.index(after: bar)...])
+            MainActor.assumeIsolated {
+                guard let self, let feed = self.handsFreeFeed else { return }
+                guard !expected.isEmpty, NSWorkspace.shared.frontmostApplication?.bundleIdentifier == expected else {
+                    Log.dictation.event("hands-free feed refused — frontmost app is not the expected target")
+                    return
+                }
+                do { feed(try AudioFileLoader.loadSamples(url: URL(fileURLWithPath: path))) } catch {
+                    Log.dictation.failure("hands-free feed failed: \(error)")
+                }
+            }
+        }
     }
 
     /// Dev hook (BEA-677): feed a WAV into the running app instead of the
@@ -32,6 +56,7 @@ final class DevHooks {
         guard Settings().devFeedHook else { return }
         Log.dictation.event("feed-WAV hook enabled")
         installProbe()
+        installHandsFreeFeed()
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.susurro.dev.feedWAV"), object: nil, queue: .main
         ) { [weak self] note in

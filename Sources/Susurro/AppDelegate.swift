@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        devHooks.handsFreeFeed = { [unowned self] samples in self.devHandsFreeFeed(samples) }
         devHooks.install()
         if #available(macOS 26.0, *) {
             let cleaner = TranscriptCleaner()
@@ -244,6 +245,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func hfBegin() {
         guard recorder.isRecording else { handsFree.reset(); return }
+        hfStartSession()
+    }
+
+    /// Dev hook (BEA-941): run a hands-free session fed from a WAV at
+    /// real-time pace instead of the microphone; ends when the clip is done.
+    private var hfSourceOverride: WavPlaybackSource?
+    func devHandsFreeFeed(_ samples: [Float]) {
+        guard hfTimer == nil, !recorder.isRecording else {
+            Log.handsfree.event("dev hands-free feed refused - a session is running"); return
+        }
+        hfSourceOverride = WavPlaybackSource(samples: samples + [Float](repeating: 0, count: 32_000))
+        Log.handsfree.event("dev hands-free feed (\(samples.count) samples)")
+        hfStartSession()
+    }
+    private var hfSource: AudioSource { hfSourceOverride ?? recorder }
+
+    private func hfStartSession() {
         let app = NSWorkspace.shared.frontmostApplication
         hfPID = app?.processIdentifier
         hfBundleID = app?.bundleIdentifier
@@ -350,9 +368,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Drain new audio, cut at pauses, queue finished chunks, drive auto-stop.
     private func hfPump() {
         guard hfTimer != nil else { return }
-        let pump = hfSession.pump(recorder)
+        let pump = hfSession.pump(hfSource)
         pump.chunks.forEach(hfDispatch)
         hfMaybeStreamPreview()
+        if let src = hfSourceOverride, src.isExhausted {
+            hfEnd(insert: true, reason: nil)
+            return
+        }
         if pump.heardSpeech {
             overlay.setWarning(false)
             _ = hfEvent(.heardSpeech(at: now))
@@ -402,7 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let hfAppObserver { NSWorkspace.shared.notificationCenter.removeObserver(hfAppObserver) }
         hfAppObserver = nil
         if insert {
-            let chunks = hfSession.finish(recorder)
+            let chunks = hfSession.finish(hfSource)
             overlay.hide()
             chunks.forEach(hfDispatch)
             // After the last chunk is typed, type its held end mark (BEA-657),
@@ -423,7 +445,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             hfLatch = nil
         } else {
-            hfSession.discard(recorder)
+            hfSession.discard(hfSource)
             overlay.hide()
             dictation.gate.cancel() // drop chunks not yet typed, incl. one mid-transcription
             dictation.joiner.discard() // and the held mark with them
@@ -432,6 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             latchToken = LatchToken.next()
             releaseLatch()
         }
+        if hfSourceOverride != nil { hfSourceOverride = nil; overlay.hide(); handsFree.reset() }
         Log.handsfree.event("ended insert=\(insert) reason=\(String(describing: reason)) samples=\(hfSession.total)")
         switch reason {
         case .idle?: toast.show("Hands-free stopped — no speech for 60 s")
@@ -450,3 +473,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// One hands-free chunk's audio plus where its speech starts/ends (relative
 /// sample indices), kept so the next chunk can build a joint clip (BEA-657).
 typealias HFChunk = DictationPipeline.ChunkAudio
+
+/// Dev hook source (BEA-941): hands out a WAV's samples at real-time pace.
+@MainActor
+final class WavPlaybackSource: AudioSource {
+    private let samples: [Float]
+    private var offset = 0
+    private let start = Date()
+    init(samples: [Float]) { self.samples = samples }
+    var isExhausted: Bool { offset >= samples.count }
+    nonisolated func takeAvailable() -> [Float] { MainActor.assumeIsolated { take() } }
+    nonisolated func stop() -> [Float] {
+        MainActor.assumeIsolated {
+            defer { offset = samples.count }
+            return Array(samples[min(offset, samples.count)...])
+        }
+    }
+    private func take() -> [Float] {
+        let due = min(samples.count, Int(Date().timeIntervalSince(start) * 16_000))
+        guard due > offset else { return [] }
+        defer { offset = due }
+        return Array(samples[offset..<due])
+    }
+}
