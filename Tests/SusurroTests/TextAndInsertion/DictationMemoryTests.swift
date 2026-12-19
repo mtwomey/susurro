@@ -42,4 +42,29 @@ import Testing
         memory.recordTyped(" ok", intoPID: 7)
         #expect(memory.tailIfStillFocused(pid: 7) == "y long sentence. ok".suffix(16).description)
     }
+
+    /// A retracted shown mark (BEA-657) leaves the tail without it; a delete
+    /// reported for another app leaves the tail alone.
+    @Test func memoryForgetsRetractedMark() {
+        var m = DictationMemory()
+        m.recordTyped("we should probably.", intoPID: 7)
+        m.recordDeletedBackward(1, inPID: 7)
+        #expect(m.tailIfStillFocused(pid: 7) == "should probably")
+        m.recordDeletedBackward(1, inPID: 8) // other app: untouched
+        #expect(m.tailIfStillFocused(pid: 7) == "should probably")
+    }
+
+    // Board run 21:47:43-46Z: after the user deleted text, an insertion with
+    // unknown context glued its text onto the stale tail, so the next
+    // dictation could not anchor ("unreadable") and was capitalised.
+    @Test func unknownContextStartsAFreshTail() {
+        var m = DictationMemory()
+        m.recordTyped(" to go for a bike ride.", intoPID: 1)
+        m.recordTyped("Today I plan.", intoPID: 1, continuesTail: false)
+        #expect(m.tailIfStillFocused(pid: 1) == "Today I plan.")
+        var glued = DictationMemory()
+        glued.recordTyped(" to go for a bike ride.", intoPID: 1)
+        glued.recordTyped(" Today I plan.", intoPID: 1)
+        #expect(glued.tailIfStillFocused(pid: 1) == "ride. Today I plan.".suffix(16).description)
+    }
 }

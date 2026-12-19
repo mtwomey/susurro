@@ -78,16 +78,6 @@ struct CrossDictationJoinTests {
         #expect(CrossDictationJoin.edit(decision: .unmatched, next: " Today I plan.") == (0, " Today I plan."))
     }
 
-    @Test func boardRepro() {
-        // "Yesterday I went to the store. And bought bananas." split mid-sentence.
-        let d = HandsFreeJoin.decide(previousBody: "Yesterday I went to the store",
-                                     jointText: "went to the store and bought bananas.")
-        #expect(d == .continuation)
-        let d2 = HandsFreeJoin.decide(previousBody: "And bought bananas",
-                                      jointText: "and bought bananas. Today I plan.")
-        #expect(d2 == .sentenceBreak)
-    }
-
     static let worthDecidingCases: [(previous: CrossDictationJoin.Previous?, pid: pid_t, gap: TimeInterval,
                                      worth: Bool)] = [
         (prev(), 42, 5, true),
@@ -130,20 +120,6 @@ struct CrossDictationJoinTests {
             current: .init(pid: 42, fieldID: nil, startedAt: t0.addingTimeInterval(2), before: field, after: "",
                            position: .init(caretOffset: (field as NSString).length, valueLength: (field as NSString).length)))
         if case .eligible = v {} else { Issue.record("expected eligible, got \(v)") }
-    }
-
-    // Board run 21:47:43-46Z: after the user deleted text, an insertion with
-    // unknown context glued its text onto the stale tail, so the next
-    // dictation could not anchor ("unreadable") and was capitalised.
-    @Test func unknownContextStartsAFreshTail() {
-        var m = DictationMemory()
-        m.recordTyped(" to go for a bike ride.", intoPID: 1)
-        m.recordTyped("Today I plan.", intoPID: 1, continuesTail: false)
-        #expect(m.tailIfStillFocused(pid: 1) == "Today I plan.")
-        var glued = DictationMemory()
-        glued.recordTyped(" to go for a bike ride.", intoPID: 1)
-        glued.recordTyped(" Today I plan.", intoPID: 1)
-        #expect(glued.tailIfStillFocused(pid: 1) != " Today I plan.")
     }
 
     @Test func freshTailAnchorsAtEndOfWarpBuffer() {

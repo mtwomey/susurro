@@ -23,9 +23,6 @@ func freshRules() -> PostProcessor {
         .appendingPathComponent("susurro-test-\(UUID().uuidString)/rules.json"))
 }
 
-private let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent()
-
 struct DictationPipelineTests {
     /// Golden: the `susurro-cli --post` output captured on main c9eaa1e
     /// (Fixtures/golden, raw<TAB>processed) must come back unchanged from the

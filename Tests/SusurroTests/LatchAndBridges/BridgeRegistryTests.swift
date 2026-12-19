@@ -90,8 +90,7 @@ private struct StubBridge: LatchingBridge, ContextReadingBridge {
 
     @Test func noCentralSwitchLeft() throws {
         // The app target must not know individual bridges (docs/BRIDGES.md §5).
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let appDir = root.appendingPathComponent("Sources/Susurro")
+        let appDir = repoRoot.appendingPathComponent("Sources/Susurro")
         let files = try FileManager.default.contentsOfDirectory(atPath: appDir.path).filter { $0.hasSuffix(".swift") }
         for file in files {
             let text = try String(contentsOf: appDir.appendingPathComponent(file), encoding: .utf8)

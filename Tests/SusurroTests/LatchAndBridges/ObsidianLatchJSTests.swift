@@ -34,6 +34,15 @@ import Testing
         #expect(pin.contains("getViewType()!=='markdown'"))
         #expect(ObsidianLatchJS.release(id: 1).contains("delete st.cm.update"))
     }
+
+    @Test func versionCacheSkipsFailuresAndCachesSuccess() {
+        let cache = ObsidianBridge.VersionCache()
+        var calls = 0
+        #expect(cache.version(pid: 1) { calls += 1; return nil } == nil)
+        #expect(cache.version(pid: 1) { calls += 1; return [1, 14, 5] } == [1, 14, 5])
+        #expect(cache.version(pid: 1) { calls += 1; return [9] } == [1, 14, 5])
+        #expect(calls == 2)
+    }
 }
 
 extension ObsidianLatchJS.Reply {

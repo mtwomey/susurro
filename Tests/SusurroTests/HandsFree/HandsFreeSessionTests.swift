@@ -2,9 +2,6 @@ import Foundation
 import Testing
 @testable import SusurroCore
 
-private let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-    .deletingLastPathComponent().deletingLastPathComponent()
-
 /// Plays fixture audio like the live recorder: each `takeAvailable()` returns
 /// the next `step` samples; `stop()` returns whatever is left.
 private final class FakeRecorder: AudioSource {
@@ -24,6 +21,13 @@ private final class FakeRecorder: AudioSource {
         defer { position = samples.count }
         return Array(samples[position...])
     }
+}
+
+/// Hands out whatever the test queued since the last pump.
+private final class QueuedSource: AudioSource {
+    var pending: [Float] = []
+    func takeAvailable() -> [Float] { defer { pending = [] }; return pending }
+    func stop() -> [Float] { takeAvailable() }
 }
 
 @Suite(.serialized) struct HandsFreeSessionTests {
@@ -140,5 +144,37 @@ private final class FakeRecorder: AudioSource {
         let got = run([Float](repeating: 0, count: 160_000), step: 1_600)
         #expect(got.chunks.isEmpty)
         #expect(got.heard == 0)
+    }
+
+    // MARK: partial chunk (BEA-941 streaming)
+
+    private func tone(_ seconds: Double, amp: Float = 0.2) -> [Float] {
+        (0..<Int(seconds * 16_000)).map { amp * sin(Float($0) * 0.2) }
+    }
+
+    @Test func partialIsNilBeforeSpeechThenGrows() throws {
+        var session = HandsFreeSession()
+        let src = QueuedSource()
+        src.pending = [Float](repeating: 0, count: 8_000)
+        _ = session.pump(src)
+        #expect(session.partial == nil)
+        src.pending = tone(1.0)
+        _ = session.pump(src)
+        let p1 = try #require(session.partial)
+        src.pending = tone(1.0)
+        _ = session.pump(src)
+        let p2 = try #require(session.partial)
+        #expect(p2.samples.count > p1.samples.count)
+        #expect(p1.firstSpeech <= p1.samples.count)
+    }
+
+    @Test func partialResetsAfterACut() {
+        var session = HandsFreeSession()
+        let src = QueuedSource()
+        // quiet, speech, 2 s pause -> cut
+        src.pending = [Float](repeating: 0, count: 8_000) + tone(1.0) + [Float](repeating: 0, count: 32_000)
+        let pump = session.pump(src)
+        #expect(pump.chunks.count == 1)
+        #expect(session.partial == nil)
     }
 }

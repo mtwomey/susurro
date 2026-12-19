@@ -16,13 +16,4 @@ import Testing
         #expect(ObsidianLatchJS.pin(id: token).contains("if(!k.startsWith('456'))delete S[k];"))
         #expect(ObsidianLatchJS.pin(id: token).contains("delete c.update"))
     }
-
-    @Test func versionCacheSkipsFailuresAndCachesSuccess() {
-        let cache = ObsidianBridge.VersionCache()
-        var calls = 0
-        #expect(cache.version(pid: 1) { calls += 1; return nil } == nil)
-        #expect(cache.version(pid: 1) { calls += 1; return [1, 14, 5] } == [1, 14, 5])
-        #expect(cache.version(pid: 1) { calls += 1; return [9] } == [1, 14, 5])
-        #expect(calls == 2)
-    }
 }

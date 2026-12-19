@@ -48,6 +48,17 @@ struct HandsFreeJoinTests {
         #expect(HandsFreeJoin.decide(previousBody: c.previousBody, jointText: c.jointText) == c.decision)
     }
 
+    /// Board repro: "Yesterday I went to the store. And bought bananas."
+    /// split mid-sentence, then a real sentence break.
+    @Test func boardRepro() {
+        let d = HandsFreeJoin.decide(previousBody: "Yesterday I went to the store",
+                                     jointText: "went to the store and bought bananas.")
+        #expect(d == .continuation)
+        let d2 = HandsFreeJoin.decide(previousBody: "And bought bananas",
+                                      jointText: "and bought bananas. Today I plan.")
+        #expect(d2 == .sentenceBreak)
+    }
+
     @Test func cursorMovedFallback() {
         #expect(HandsFreeJoin.isInPlace(before: nil, previousBody: "we should probably"))
         #expect(HandsFreeJoin.isInPlace(before: "Hi. So we should probably", previousBody: "we should probably"))
@@ -98,15 +109,6 @@ struct HandsFreeJoinTests {
         guard case .needsJoin(let held, _) = j.accept("second.", pid: 1) else { Issue.record("expected join"); return }
         #expect(held.shown)
         #expect(j.held?.shown == false) // the new piece's mark isn't shown yet
-    }
-
-    @Test func memoryForgetsRetractedMark() {
-        var m = DictationMemory()
-        m.recordTyped("we should probably.", intoPID: 7)
-        m.recordDeletedBackward(1, inPID: 7)
-        #expect(m.tailIfStillFocused(pid: 7)?.hasSuffix("probably") == true)
-        m.recordDeletedBackward(1, inPID: 8) // other app: untouched
-        #expect(m.tailIfStillFocused(pid: 7)?.hasSuffix("probabl") == false)
     }
 
     // MARK: joined

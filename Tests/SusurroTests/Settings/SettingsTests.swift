@@ -11,17 +11,21 @@ import Testing
 
     /// The persisted key names are the migration contract: existing installs
     /// read these exact strings.
-    @Test func testKeyNamesUnchanged() {
+    @Test func keyNamesUnchanged() {
         #expect(Settings.Key.llmCleanupEnabled == "llmCleanupEnabled")
         #expect(Settings.Key.copyToClipboard == "copyToClipboard")
         #expect(Settings.Key.smartSpacingEnabled == "smartSpacingEnabled")
+        #expect(Settings.Key.formatNumbers == "formatNumbers")
+        #expect(Settings.Key.streamWhileSpeaking == "streamWhileSpeaking")
         #expect(Settings.Key.devFeedHook == "DevFeedHook")
         #expect(Settings.Key.pttKeyID == "pttKeyID")
         #expect(Settings.Key.modeKeyID == "latchKeyID")
         #expect(Settings.Key.activeModelID == "activeModelID")
+        #expect(Settings.Key.cohereLanguage == "cohereLanguage")
+        #expect(Settings.Key.cohereTranscriptMode == "cohereTranscriptMode")
     }
 
-    @Test func testDefaultsOffAndNil() {
+    @Test func defaultsOffAndNil() {
         let s = Settings(defaults: defaults)
         #expect(!s.llmCleanupEnabled)
         #expect(!s.copyToClipboard)
@@ -33,7 +37,7 @@ import Testing
 
     /// Values written by the old ad-hoc accessors are read back, and the
     /// façade writes under the same raw keys.
-    @Test func testReadsAndWritesRawKeys() {
+    @Test func readsAndWritesRawKeys() {
         defaults.set(true, forKey: "llmCleanupEnabled")
         defaults.set("rightCommand", forKey: "pttKeyID")
         defaults.set(true, forKey: "DevFeedHook")
@@ -50,7 +54,7 @@ import Testing
     }
 
     /// Tuning carries exactly the previous code defaults.
-    @Test func testTuningDefaultsUnchanged() {
+    @Test func tuningDefaultsUnchanged() {
         let t = Tuning.default
         #expect(t.segmenter == PauseSegmenter.Config())
         #expect(t.segmenter.minPause == 0.8)   // BEA-941: was 1.0
@@ -65,5 +69,14 @@ import Testing
         #expect(m.safetyLimit == d.safetyLimit)
         #expect(m.idleLimit == d.idleLimit)
         #expect(m.warningLead == d.warningLead)
+    }
+
+    @Test func streamSettingDefaultsOnAndRemembersOff() {
+        // Board decision (BEA-941): streaming on by default; an explicit off sticks.
+        let s = Settings(defaults: defaults)
+        #expect(s.streamWhileSpeaking == true)
+        s.streamWhileSpeaking = false
+        #expect(defaults.object(forKey: Settings.Key.streamWhileSpeaking) as? Bool == false)
+        #expect(Settings(defaults: defaults).streamWhileSpeaking == false)
     }
 }
