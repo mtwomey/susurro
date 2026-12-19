@@ -5,7 +5,7 @@
 {"file": "v05.wav", "raw": ["Revenue grew 18% to 4.2 million last quarter."]}
 {"file": "v06.wav", "raw": ["What time does the train leave on Saturday?"]}
 {"file": "v07.wav", "raw": ["Set a reminder for 11 a.m. on December 1st."]}
-{"file": "v08.wav", "raw": ["The server rebooted at two forty five", "This one's messed up. The server rebooted at 2:47 am and was down for 12 minutes."]}
+{"file": "v08.wav", "raw": ["The server rebooted at two-forty-five.", "", "This one's messed up. The server rebooted at 2:47 am and was down for 12 minutes.", "This one's messed up. The server rebooted at 2:47 a.m. and was down for twelve minutes."]}
 {"file": "v09.wav", "raw": ["Did you send the report to the whole team?"]}
 {"file": "v10.wav", "raw": ["Rent goes up by 3% starting on April 1st."]}
 {"file": "v11.wav", "raw": ["Deploy the Dagster pipeline and rerun the dbt models in Snowflake."]}
