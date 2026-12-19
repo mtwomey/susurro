@@ -3,62 +3,65 @@ import Testing
 @testable import SusurroCore
 
 struct CrossDictationJoinTests {
-    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    static let t0 = Date(timeIntervalSince1970: 1_000_000)
+    var t0: Date { Self.t0 }
 
-    func prev(_ typed: String = "Yesterday I went to the store.", pid: pid_t = 42,
-              field: String? = "f1", position: ValuePosition? = nil) -> CrossDictationJoin.Previous {
+    static func prev(_ typed: String = "Yesterday I went to the store.", pid: pid_t = 42,
+                     field: String? = "f1", position: ValuePosition? = nil) -> CrossDictationJoin.Previous {
         .init(typed: typed, pid: pid, fieldID: field, endedAt: t0, position: position)
     }
 
-    func cur(before: String? = "Notes: Yesterday I went to the store.", pid: pid_t = 42, field: String? = "f1",
-             after: String? = nil, gap: TimeInterval = 3, position: ValuePosition? = nil,
-             typed: Int? = 0) -> CrossDictationJoin.Current {
+    static func cur(before: String? = "Notes: Yesterday I went to the store.", pid: pid_t = 42, field: String? = "f1",
+                    after: String? = nil, gap: TimeInterval = 3, position: ValuePosition? = nil,
+                    typed: Int? = 0) -> CrossDictationJoin.Current {
         .init(pid: pid, fieldID: field, startedAt: t0.addingTimeInterval(gap), before: before,
               after: after, position: position, userKeystrokesSince: typed)
     }
 
     @Test func eligibleWhenUntouchedAndSoon() {
-        let v = CrossDictationJoin.check(previous: prev(), current: cur())
+        let v = CrossDictationJoin.check(previous: Self.prev(), current: Self.cur())
         #expect(v == .eligible(mark: ".", previousBody: "Yesterday I went to the store"))
     }
 
     @Test func leadingSpaceInTypedTextIsIgnored() {
-        let v = CrossDictationJoin.check(previous: prev(" And bought bananas."),
-                                         current: cur(before: "the store. And bought bananas."))
+        let v = CrossDictationJoin.check(previous: Self.prev(" And bought bananas."),
+                                         current: Self.cur(before: "the store. And bought bananas."))
         #expect(v == .eligible(mark: ".", previousBody: "And bought bananas"))
     }
 
-    @Test func guards() {
-        typealias R = CrossDictationJoin.Reason
-        func reason(_ p: CrossDictationJoin.Previous?, _ c: CrossDictationJoin.Current) -> R? {
-            if case .ineligible(let r) = CrossDictationJoin.check(previous: p, current: c) { return r }
-            return nil
-        }
-        #expect(reason(nil, cur()) == .noPrevious)
-        #expect(reason(prev(), cur(pid: 7)) == .differentApp)
-        #expect(reason(prev(), cur(field: "f2")) == .differentField)
-        #expect(reason(prev(), cur(gap: 30)) == .gapTooLong)
-        #expect(reason(prev(), cur(gap: -1)) == .gapTooLong)
-        #expect(reason(prev("Are you coming?"), cur(before: "Are you coming?")) == .noPeriod)
-        #expect(reason(prev("Great!"), cur(before: "Great!")) == .noPeriod)
-        #expect(reason(prev("Wait..."), cur(before: "Wait...")) == .noPeriod)
-        #expect(reason(prev("no mark"), cur(before: "no mark")) == .noPeriod)
+    static let guardCases: [(previous: CrossDictationJoin.Previous?, current: CrossDictationJoin.Current,
+                             reason: CrossDictationJoin.Reason)] = [
+        (nil, cur(), .noPrevious),
+        (prev(), cur(pid: 7), .differentApp),
+        (prev(), cur(field: "f2"), .differentField),
+        (prev(), cur(gap: 30), .gapTooLong),
+        (prev(), cur(gap: -1), .gapTooLong),
+        (prev("Are you coming?"), cur(before: "Are you coming?"), .noPeriod),
+        (prev("Great!"), cur(before: "Great!"), .noPeriod),
+        (prev("Wait..."), cur(before: "Wait..."), .noPeriod),
+        (prev("no mark"), cur(before: "no mark"), .noPeriod),
         // User edited the text (changed a word, or removed the period).
-        #expect(reason(prev(), cur(before: "Yesterday I went to the shop.")) == .edited)
-        #expect(reason(prev(), cur(before: "Yesterday I went to the store")) == .edited)
+        (prev(), cur(before: "Yesterday I went to the shop."), .edited),
+        (prev(), cur(before: "Yesterday I went to the store"), .edited),
         // User typed after it (even a space).
-        #expect(reason(prev(), cur(before: "Yesterday I went to the store. ")) == .edited)
-        #expect(reason(prev(), cur(typed: 2)) == .typedSince)
+        (prev(), cur(before: "Yesterday I went to the store. "), .edited),
+        (prev(), cur(typed: 2), .typedSince),
         // Cursor moved back into the text.
-        #expect(reason(prev(), cur(after: " more text")) == .textAfterCursor)
-        #expect(reason(prev(position: .init(caretOffset: 30, valueLength: 30)),
-                       cur(position: .init(caretOffset: 30, valueLength: 31))) == .positionMoved)
+        (prev(), cur(after: " more text"), .textAfterCursor),
+        (prev(position: .init(caretOffset: 30, valueLength: 30)),
+         cur(position: .init(caretOffset: 30, valueLength: 31)), .positionMoved),
         // Cannot read the field: never delete blind.
-        #expect(reason(prev(), cur(before: nil)) == .unreadable)
+        (prev(), cur(before: nil), .unreadable),
+    ]
+
+    @Test(arguments: guardCases)
+    func guards(_ c: (previous: CrossDictationJoin.Previous?, current: CrossDictationJoin.Current,
+                      reason: CrossDictationJoin.Reason)) {
+        #expect(CrossDictationJoin.check(previous: c.previous, current: c.current) == .ineligible(c.reason))
     }
 
     @Test func unknownFieldIDsDoNotBlock() {
-        let v = CrossDictationJoin.check(previous: prev(field: nil), current: cur(field: "f1"))
+        let v = CrossDictationJoin.check(previous: Self.prev(field: nil), current: Self.cur(field: "f1"))
         if case .eligible = v {} else { Issue.record("expected eligible, got \(v)") }
     }
 
@@ -85,12 +88,20 @@ struct CrossDictationJoinTests {
         #expect(d2 == .sentenceBreak)
     }
 
-    @Test func worthDecidingPrecheck() {
-        #expect(CrossDictationJoin.worthDeciding(previous: prev(), pid: 42, startedAt: t0.addingTimeInterval(5)))
-        #expect(!CrossDictationJoin.worthDeciding(previous: prev(), pid: 7, startedAt: t0.addingTimeInterval(5)))
-        #expect(!CrossDictationJoin.worthDeciding(previous: prev(), pid: 42, startedAt: t0.addingTimeInterval(60)))
-        #expect(!CrossDictationJoin.worthDeciding(previous: prev("Really?"), pid: 42, startedAt: t0.addingTimeInterval(5)))
-        #expect(!CrossDictationJoin.worthDeciding(previous: nil, pid: 42, startedAt: t0))
+    static let worthDecidingCases: [(previous: CrossDictationJoin.Previous?, pid: pid_t, gap: TimeInterval,
+                                     worth: Bool)] = [
+        (prev(), 42, 5, true),
+        (prev(), 7, 5, false),            // another app
+        (prev(), 42, 60, false),          // too late
+        (prev("Really?"), 42, 5, false),  // no full stop to join across
+        (nil, 42, 0, false),
+    ]
+
+    @Test(arguments: worthDecidingCases)
+    func worthDecidingPrecheck(_ c: (previous: CrossDictationJoin.Previous?, pid: pid_t, gap: TimeInterval,
+                                     worth: Bool)) {
+        #expect(CrossDictationJoin.worthDeciding(previous: c.previous, pid: c.pid,
+                                                 startedAt: Self.t0.addingTimeInterval(c.gap)) == c.worth)
     }
 
     @Test func speechBoundsOfAWholeClip() {

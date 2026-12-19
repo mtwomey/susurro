@@ -4,66 +4,48 @@ import Testing
 struct HandsFreeJoinTests {
     // MARK: holdMark
 
-    @Test func holdsFinalMark() {
-        #expect(HandsFreeJoin.holdMark("So I was thinking that we should probably.") == ("So I was thinking that we should probably", "."))
-        #expect(HandsFreeJoin.holdMark("Are you coming? ") == ("Are you coming", "?"))
-        #expect(HandsFreeJoin.holdMark("Great!") == ("Great", "!"))
-    }
-
-    @Test func noMarkOrEllipsisIsNotHeld() {
-        #expect(HandsFreeJoin.holdMark("no mark here") == ("no mark here", nil))
-        #expect(HandsFreeJoin.holdMark("Wait...") == ("Wait...", nil))
-        #expect(HandsFreeJoin.holdMark(".") == (".", nil))
-        #expect(HandsFreeJoin.holdMark("Mid. sentence, then text") == ("Mid. sentence, then text", nil))
+    @Test(arguments: [
+        ("So I was thinking that we should probably.", "So I was thinking that we should probably", "."),
+        ("Are you coming? ", "Are you coming", "?"),
+        ("Great!", "Great", "!"),
+        // No mark, or an ellipsis / lone mark / mid-text mark: nothing is held.
+        ("no mark here", "no mark here", nil),
+        ("Wait...", "Wait...", nil),
+        (".", ".", nil),
+        ("Mid. sentence, then text", "Mid. sentence, then text", nil),
+    ] as [(chunk: String, body: String, mark: Character?)])
+    func holdMark(_ c: (chunk: String, body: String, mark: Character?)) {
+        #expect(HandsFreeJoin.holdMark(c.chunk) == (c.body, c.mark))
     }
 
     // MARK: decide
 
-    @Test func continuationWhenJoinHasNoMark() {
-        let d = HandsFreeJoin.decide(previousBody: "So I was thinking that we should probably",
-                                     jointText: "So, I was thinking that we should probably move the deploy to Thursday.")
-        #expect(d == .continuation)
-    }
-
-    @Test func breakWhenJoinHasMark() {
-        let d = HandsFreeJoin.decide(previousBody: "Yes, that works for me",
-                                     jointText: "Yes, that works for me. Send it to the team tomorrow morning.")
-        #expect(d == .sentenceBreak)
-        #expect(HandsFreeJoin.decide(previousBody: "Are you free", jointText: "are you free? I need help") == .sentenceBreak)
-    }
-
-    @Test func toleratesTailStartingMidWord() {
-        // Joint clip began inside "thinking".
-        let d = HandsFreeJoin.decide(previousBody: "I was thinking",
-                                     jointText: "king, we should go now.")
-        #expect(d == .continuation)
-        #expect(HandsFreeJoin.decide(previousBody: "we should probably",
-                                     jointText: "bably move it.") == .continuation)
-    }
-
-    @Test func fallsBackToFewerWords() {
+    static let decideCases: [(previousBody: String, jointText: String, decision: HandsFreeJoin.Decision)] = [
+        // No mark at the join: continuation.
+        ("So I was thinking that we should probably",
+         "So, I was thinking that we should probably move the deploy to Thursday.", .continuation),
+        // A mark at the join: sentence break.
+        ("Yes, that works for me", "Yes, that works for me. Send it to the team tomorrow morning.", .sentenceBreak),
+        ("Are you free", "are you free? I need help", .sentenceBreak),
+        // The joint clip began mid-word (inside "thinking", "probably").
+        ("I was thinking", "king, we should go now.", .continuation),
+        ("we should probably", "bably move it.", .continuation),
         // The joint transcript changed an earlier word; the last two still match.
-        let d = HandsFreeJoin.decide(previousBody: "the deploy to Thursday",
-                                     jointText: "a deploy to Thursday. Then we ship.")
-        #expect(d == .sentenceBreak)
-    }
-
-    @Test func unmatchedWhenEndingNotFound() {
-        #expect(HandsFreeJoin.decide(previousBody: "completely different words",
-                                     jointText: "nothing in common here.") == .unmatched)
-        #expect(HandsFreeJoin.decide(previousBody: "", jointText: "x") == .unmatched)
+        ("the deploy to Thursday", "a deploy to Thursday. Then we ship.", .sentenceBreak),
+        // Ending not found.
+        ("completely different words", "nothing in common here.", .unmatched),
+        ("", "x", .unmatched),
         // A's ending is the last thing in the joint text: no evidence about B.
-        #expect(HandsFreeJoin.decide(previousBody: "we should go", jointText: "we should go.") == .unmatched)
-    }
+        ("we should go", "we should go.", .unmatched),
+        // Case- and punctuation-insensitive matching.
+        ("Meet at 3:30 p.m", "meet at 3:30 p.m. Bring the slides.", .sentenceBreak),
+        // An abbreviation before a lower-case word is a continuation.
+        ("The meeting is at 3:30 p.m", "The meeting is at 3:30 p.m. on January 22nd.", .continuation),
+    ]
 
-    @Test func caseAndPunctuationInsensitiveMatching() {
-        #expect(HandsFreeJoin.decide(previousBody: "Meet at 3:30 p.m",
-                                     jointText: "meet at 3:30 p.m. Bring the slides.") == .sentenceBreak)
-    }
-
-    @Test func abbreviationBeforeLowercaseIsContinuation() {
-        #expect(HandsFreeJoin.decide(previousBody: "The meeting is at 3:30 p.m",
-                                     jointText: "The meeting is at 3:30 p.m. on January 22nd.") == .continuation)
+    @Test(arguments: decideCases)
+    func decide(_ c: (previousBody: String, jointText: String, decision: HandsFreeJoin.Decision)) {
+        #expect(HandsFreeJoin.decide(previousBody: c.previousBody, jointText: c.jointText) == c.decision)
     }
 
     @Test func cursorMovedFallback() {
@@ -129,23 +111,28 @@ struct HandsFreeJoinTests {
 
     // MARK: joined
 
-    @Test func joinedText() {
-        #expect(HandsFreeJoin.joined(mark: ".", decision: .sentenceBreak, next: "Send it to the team") == ". Send it to the team")
-        #expect(HandsFreeJoin.joined(mark: ".", decision: .unmatched, next: "Send it") == ". Send it")
-        #expect(HandsFreeJoin.joined(mark: ".", decision: .continuation, next: "Move the deploy") == " move the deploy")
-        #expect(HandsFreeJoin.joined(mark: "?", decision: .continuation, next: "I think so") == " I think so")
-        #expect(HandsFreeJoin.joined(mark: ".", decision: .continuation, next: "NASA said so") == " NASA said so")
-        #expect(HandsFreeJoin.joined(mark: ".", decision: .continuation, next: "I'm going") == " I'm going")
-    }
+    static let joinedCases: [(mark: Character, decision: HandsFreeJoin.Decision, next: String, joined: String)] = [
+        (".", .sentenceBreak, "Send it to the team", ". Send it to the team"),
+        (".", .unmatched, "Send it", ". Send it"),
+        (".", .continuation, "Move the deploy", " move the deploy"),
+        ("?", .continuation, "I think so", " I think so"),
+        (".", .continuation, "NASA said so", " NASA said so"),
+        (".", .continuation, "I'm going", " I'm going"),
+        (".", .continuation, "Move the deploy to Thursday", " move the deploy to Thursday"),
+        (".", .sentenceBreak, "Move the deploy to Thursday", ". Move the deploy to Thursday"),
+        (".", .unmatched, "Move the deploy to Thursday", ". Move the deploy to Thursday"),
+    ]
 
-    @Test func wordsNeverChange() {
-        // Only boundary punctuation and first-letter case may differ.
-        let next = "Move the deploy to Thursday"
-        for d in [HandsFreeJoin.Decision.continuation, .sentenceBreak, .unmatched] {
-            let out = HandsFreeJoin.joined(mark: ".", decision: d, next: next)
-            let words = out.split(separator: " ").map { $0.lowercased().filter(\.isLetter) }.filter { !$0.isEmpty }
-            #expect(words == next.lowercased().split(separator: " ").map(String.init))
+    /// The joined text, and the words never change: only boundary
+    /// punctuation and first-letter case may differ.
+    @Test(arguments: joinedCases)
+    func joinedText(_ c: (mark: Character, decision: HandsFreeJoin.Decision, next: String, joined: String)) {
+        let out = HandsFreeJoin.joined(mark: c.mark, decision: c.decision, next: c.next)
+        #expect(out == c.joined)
+        func words(_ s: String) -> [String] {
+            s.split(separator: " ").map { $0.lowercased().filter(\.isLetter) }.filter { !$0.isEmpty }
         }
+        #expect(words(out) == words(c.next))
     }
 
     // MARK: jointClip

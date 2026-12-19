@@ -104,7 +104,7 @@ final class FakeClipboard: Clipboard {
 @MainActor
 @Suite struct InsertionQueueTests {
     /// F3: a slow first dictation must still type before a fast second one.
-    @Test func testFIFOOrderingDespiteVariableLatency() async {
+    @Test func fifoOrderingDespiteVariableLatency() async {
         let queue = InsertionQueue(), inserter = FakeInserter()
         let delays: [UInt64] = [60, 0, 20, 0] // ms: the first job is the slowest
         for (i, d) in delays.enumerated() {
@@ -121,7 +121,7 @@ final class FakeClipboard: Clipboard {
 
     /// PTT and hands-free share one queue: a PTT release after a hands-free
     /// stop waits for the hands-free tail (held mark) to be typed.
-    @Test func testPTTWaitsForHandsFreeTail() async {
+    @Test func pttWaitsForHandsFreeTail() async {
         let queue = InsertionQueue(), inserter = FakeInserter(), front = FakeFrontmost(42)
         queue.enqueue {
             try? await Task.sleep(nanoseconds: 30_000_000)
@@ -137,7 +137,7 @@ final class FakeClipboard: Clipboard {
 
     /// Cancel: jobs whose gate went stale before their turn never run; jobs
     /// from other triggers (PTT, always current) still do.
-    @Test func testCancelledJobsAreSkipped() async {
+    @Test func cancelledJobsAreSkipped() async {
         let queue = InsertionQueue(), inserter = FakeInserter()
         var gate = SessionGate()
         let token = gate.token
@@ -154,26 +154,36 @@ final class FakeClipboard: Clipboard {
         #expect(queue.pending == 0)
     }
 
-    @Test func testHeldMarkTypedOnlyIntoSessionApp() {
-        let inserter = FakeInserter(), front = FakeFrontmost(7)
-        #expect(HeldMarkTail.type(mark: ".", sessionPID: 8, frontmost: front, inserter: inserter) == nil,
-                "app switch: the mark must not land in another app")
-        #expect(inserter.log == [])
-        #expect(HeldMarkTail.type(mark: ".", sessionPID: 7, frontmost: front, inserter: inserter) == ".")
-        #expect(inserter.log == ["type:."])
+    /// The frontmost app is pid 7. A held mark is typed (and returned for
+    /// memory) only into the session's own app, never through Secure Input,
+    /// and nothing is recorded when there is no mark or typing failed.
+    struct HeldMarkCase: Sendable, CustomTestStringConvertible {
+        var name: String
+        var mark: String?
+        var sessionPID: pid_t = 7
+        var secureInput = false
+        var failTyping = false
+        var recorded: String?
+        var log: [String]
+        var testDescription: String { name }
     }
 
-    @Test func testHeldMarkNotTypedThroughSecureInput() {
-        let inserter = FakeInserter(), front = FakeFrontmost(7)
-        front.secureInputActive = true
-        #expect(HeldMarkTail.type(mark: "?", sessionPID: 7, frontmost: front, inserter: inserter) == nil)
-        #expect(inserter.log == [])
-    }
+    nonisolated static let heldMarkCases: [HeldMarkCase] = [
+        .init(name: "session app", mark: ".", recorded: ".", log: ["type:."]),
+        .init(name: "app switch: the mark must not land in another app", mark: ".", sessionPID: 8, log: []),
+        .init(name: "secure input", mark: "?", secureInput: true, log: []),
+        .init(name: "no mark", mark: nil, log: []),
+        .init(name: "failed typing", mark: ".", failTyping: true, log: ["type:."]),
+    ]
 
-    @Test func testHeldMarkNoMarkOrFailedTypingRecordsNothing() {
+    @Test(arguments: heldMarkCases)
+    func heldMarkTail(_ c: HeldMarkCase) {
         let inserter = FakeInserter(), front = FakeFrontmost(7)
-        #expect(HeldMarkTail.type(mark: nil, sessionPID: 7, frontmost: front, inserter: inserter) == nil)
-        inserter.failTyping = true
-        #expect(HeldMarkTail.type(mark: ".", sessionPID: 7, frontmost: front, inserter: inserter) == nil)
+        front.secureInputActive = c.secureInput
+        inserter.failTyping = c.failTyping
+        let mark: Character? = c.mark.flatMap(\.first)
+        #expect(HeldMarkTail.type(mark: mark, sessionPID: c.sessionPID, frontmost: front, inserter: inserter)
+                == c.recorded)
+        #expect(inserter.log == c.log)
     }
 }

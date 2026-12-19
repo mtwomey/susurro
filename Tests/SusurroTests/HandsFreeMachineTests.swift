@@ -58,11 +58,40 @@ import Testing
         #expect(!m.handle(.escape(at: 6)).swallow)
     }
 
-    @Test func escWhileLatchedAndStillHoldingWaitsForRelease() {
-        var m = M()
-        m.handle(.pttDown(at: 0)); m.handle(.modeTap(at: 1))
-        #expect(m.handle(.escape(at: 2)).effects == [.cancel])
-        #expect(m.handle(.pttUp(at: 3)).effects.isEmpty)
+    /// A stop that arrives while PTT is still held ends the session at once;
+    /// the later release is swallowed and does not start or stop anything.
+    struct StopWhileHeld: Sendable, CustomTestStringConvertible {
+        var name: String
+        var setup: [M.Event]
+        var stop: M.Event
+        var effects: [M.Effect]
+        var swallow: Bool?
+        var releaseAt: Double
+        var testDescription: String { name }
+    }
+
+    static let stopWhileHeldCases: [StopWhileHeld] = [
+        .init(name: "Esc while hands-free and still holding",
+              setup: [.pttDown(at: 0), .modeTap(at: 1)], stop: .escape(at: 2), effects: [.cancel], releaseAt: 3),
+        .init(name: "safety stop while still holding",
+              setup: [.pttDown(at: 0), .modeTap(at: 1), .heardSpeech(at: 9)], stop: .tick(at: 10),
+              effects: [.stopAndInsert(reason: .safetyLimit)], releaseAt: 11),
+        .init(name: "app switch while still holding",
+              setup: [.pttDown(at: 0), .modeTap(at: 1)], stop: .appSwitched(at: 2),
+              effects: [.stopAndInsert(reason: .appSwitched)], releaseAt: 3),
+        .init(name: "PTT + Esc discards a latch",
+              setup: [.pttDown(at: 0), .modeTap(at: 1), .modeTap(at: 1), .pttUp(at: 2), .pttDown(at: 10)],
+              stop: .escape(at: 10.1), effects: [.cancel], swallow: true, releaseAt: 10.3),
+    ]
+
+    @Test(arguments: stopWhileHeldCases)
+    func stopWhileStillHoldingWaitsForRelease(_ c: StopWhileHeld) {
+        var m = M(safetyLimit: 10, idleLimit: 60, warningLead: 0)
+        for e in c.setup { m.handle(e) }
+        let out = m.handle(c.stop)
+        #expect(out.effects == c.effects)
+        if let swallow = c.swallow { #expect(out.swallow == swallow) }
+        #expect(m.handle(.pttUp(at: c.releaseAt)).effects.isEmpty)
         #expect(m.state == .idle)
     }
 
@@ -104,14 +133,6 @@ import Testing
         #expect(m.handle(.tick(at: 7_200)).effects == [.stopAndInsert(reason: .safetyLimit)])
     }
 
-    @Test func safetyStopWhileStillHoldingWaitsForRelease() {
-        var m = M(safetyLimit: 10, idleLimit: 60, warningLead: 0)
-        m.handle(.pttDown(at: 0)); m.handle(.modeTap(at: 1)); m.handle(.heardSpeech(at: 9))
-        #expect(m.handle(.tick(at: 10)).effects.contains(.stopAndInsert(reason: .safetyLimit)))
-        #expect(m.handle(.pttUp(at: 11)).effects.isEmpty)
-        #expect(m.state == .idle)
-    }
-
     @Test func noAutoStopInHoldMode() {
         var m = M(safetyLimit: 10, idleLimit: 5)
         m.handle(.pttDown(at: 0))
@@ -125,14 +146,6 @@ import Testing
         #expect(m.handle(.appSwitched(at: 1)).effects.isEmpty) // hold mode: unchanged
         m.handle(.modeTap(at: 2)); m.handle(.pttUp(at: 3))
         #expect(m.handle(.appSwitched(at: 4)).effects == [.stopAndInsert(reason: .appSwitched)])
-        #expect(m.state == .idle)
-    }
-
-    @Test func appSwitchWhileStillHoldingWaitsForRelease() {
-        var m = M()
-        m.handle(.pttDown(at: 0)); m.handle(.modeTap(at: 1))
-        #expect(m.handle(.appSwitched(at: 2)).effects == [.stopAndInsert(reason: .appSwitched)])
-        #expect(m.handle(.pttUp(at: 3)).effects.isEmpty)
         #expect(m.state == .idle)
     }
 
@@ -214,16 +227,6 @@ import Testing
         #expect(m.handle(.pttDown(at: 10)).effects.isEmpty)
         #expect(m.isRecording)
         #expect(m.handle(.pttUp(at: 10.2)).effects == [.stopAndInsert(reason: .tapped)])
-        #expect(m.state == .idle)
-    }
-
-    @Test func pttPlusEscDiscardsLatch() {
-        var m = M()
-        m.handle(.pttDown(at: 0)); m.handle(.modeTap(at: 1)); m.handle(.modeTap(at: 1)); m.handle(.pttUp(at: 2))
-        m.handle(.pttDown(at: 10))
-        let out = m.handle(.escape(at: 10.1))
-        #expect(out.effects == [.cancel] && out.swallow)
-        #expect(m.handle(.pttUp(at: 10.3)).effects.isEmpty)
         #expect(m.state == .idle)
     }
 

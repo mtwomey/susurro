@@ -76,20 +76,3 @@ import Testing
     }
 }
 
-@Suite struct EngineAwareFilterTests {
-    @Test func parakeetKeepsBrackets() {
-        #expect(TranscriptFilter.stripHallucinations("Use arr [0] here", engine: .parakeet)
-                == "Use arr [0] here")
-    }
-
-    @Test func parakeetStillNormalisesWhitespace() {
-        #expect(TranscriptFilter.stripHallucinations("  Hello   world. ", engine: .parakeet)
-                == "Hello world.")
-    }
-
-    @Test func whisperDefaultStillStripsTokens() {
-        #expect(TranscriptFilter.stripHallucinations("[BLANK_AUDIO]") == "")
-        #expect(TranscriptFilter.stripHallucinations(" [MUSIC PLAYING] ") == "")
-        #expect(TranscriptFilter.stripHallucinations("hi [MUSIC] there", engine: .whisper) == "hi there")
-    }
-}

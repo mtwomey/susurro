@@ -1,29 +1,31 @@
+import Foundation
 import Testing
 @testable import SusurroCore
 
 @Suite struct DictationMemoryTests {
-    @Test func freshMemoryHasNoTail() {
-        let memory = DictationMemory()
-        #expect(memory.tailIfStillFocused(pid: 123) == nil)
-    }
-
     @Test func recordedTailReturnedForSamePID() {
         var memory = DictationMemory()
         memory.recordTyped("Hello there.", intoPID: 123)
         #expect(memory.tailIfStillFocused(pid: 123) == "Hello there.")
     }
 
-    @Test func recordedTailHiddenForDifferentPID() {
-        var memory = DictationMemory()
-        memory.recordTyped("Hello there.", intoPID: 123)
-        #expect(memory.tailIfStillFocused(pid: 456) == nil)
-    }
+    enum Step: Sendable { case record(String, pid: pid_t), clear }
 
-    @Test func clearRemovesMemory() {
+    /// No tail: fresh memory, a different app, or after clear().
+    @Test(arguments: [
+        ([Step](), pid_t(123)),
+        ([.record("Hello there.", pid: 123)], 456),
+        ([.record("Hello there.", pid: 123), .clear], 123),
+    ] as [([Step], pid_t)])
+    func noTail(_ steps: [Step], askedFor pid: pid_t) {
         var memory = DictationMemory()
-        memory.recordTyped("Hello there.", intoPID: 123)
-        memory.clear()
-        #expect(memory.tailIfStillFocused(pid: 123) == nil)
+        for step in steps {
+            switch step {
+            case .record(let text, let p): memory.recordTyped(text, intoPID: p)
+            case .clear: memory.clear()
+            }
+        }
+        #expect(memory.tailIfStillFocused(pid: pid) == nil)
     }
 
     @Test func recordingAgainOverwritesPreviousPID() {

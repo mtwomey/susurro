@@ -5,74 +5,76 @@ import Testing
 /// BEA-673 (Warp): a terminal-shaped field exposes its whole buffer as AXValue
 /// with no caret. With the input line empty, Warp's value ends in its prompt
 /// context line, not in Susurro's last text, so the remembered text must not
-/// be used as "text before the cursor". Shapes only; no real buffer content.
+/// be used as "text before the cursor". Board test 20:01-20:02Z (Warp): after
+/// Enter on empty prompts, or after backspacing over the whole line, the
+/// mid-buffer anchor found Susurro's text in the history -> stray space and a
+/// lower-case "continuation". Shapes only; no real buffer content.
 @Suite struct StaleMemoryTests {
-    let stage = TextHandlingStage.standard(smartSpacing: true, autoCapitalize: true)
-    func resolve(_ value: String?, memory: String?) -> (InsertContext, String) {
-        InsertContext.resolve(snapshot: FieldSnapshot(value: value, role: "AXTextArea"), memoryTail: memory,
-                              pid: 1, bundleID: nil, engine: nil, secureInput: false)
-    }
-    let history = "$ make test\nok 12 tests\n"
-    let prompt = "user ~/repo git:(main) • +1 -0 "
+    static let prompt = "user ~/repo git:(main) • +1 -0 "
 
-    @Test func clearedInputAfterDictationGetsNoSpace() {
+    /// What Susurro remembers about its last insertion.
+    enum Memory: Sendable, CustomTestStringConvertible {
+        /// A bare tail with no position.
+        case tail(String)
+        /// What Susurro records after typing `typed` at the end of `value`.
+        case typed(String, into: String)
+
+        var remembered: RememberedInsertion {
+            switch self {
+            case .tail(let t):
+                return RememberedInsertion(tail: t, position: nil)
+            case .typed(let t, let value):
+                let n = (value + t as NSString).length
+                return RememberedInsertion(tail: t, position: ValuePosition(caretOffset: n, valueLength: n))
+            }
+        }
+        var testDescription: String {
+            switch self {
+            case .tail(let t): "tail \(t.debugDescription)"
+            case .typed(let t, _): "typed \(t.debugDescription) with position"
+            }
+        }
+    }
+
+    struct Case: Sendable, CustomTestStringConvertible {
+        var name: String
+        var value: String
+        var memory: Memory
+        var provider: String
+        var text: String
+        var expected: String
+        var testDescription: String { name }
+    }
+
+    static let cases: [Case] = [
         // Recorded: anchoredValue.end, then the input cleared -> memory -> stray space.
-        let (c, p) = resolve(history + prompt, memory: "check the build")
-        #expect(p == "none")
-        #expect(stage.apply("run it again", c) == "Run it again")
-    }
-
-}
-
-/// Board test 20:01-20:02Z (Warp): after Enter on empty prompts, or after
-/// backspacing over the whole line, the mid-buffer anchor found Susurro's text
-/// in the history -> stray space and a lower-case "continuation".
-@Suite struct WarpHistoryAnchorTests {
-    let stage = TextHandlingStage.standard(smartSpacing: true, autoCapitalize: true)
-    let prompt = "user ~/repo git:(main) • +1 -0 "
-    func resolve(_ value: String, _ memory: RememberedInsertion) -> (InsertContext, String) {
-        InsertContext.resolve(snapshot: FieldSnapshot(value: value, role: "AXTextArea"), memory: memory,
-                              pid: 1, bundleID: nil, engine: nil, secureInput: false)
-    }
-    /// What Susurro records after typing `typed` at the end of `value`.
-    func afterTyping(_ typed: String, into value: String) -> RememberedInsertion {
-        let n = (value + typed as NSString).length
-        return RememberedInsertion(tail: typed, position: ValuePosition(caretOffset: n, valueLength: n))
-    }
-
-    @Test func commandRunOnceWithoutPositionGetsNoSpace() {
-        let v = "$ make\nok\n$ git status please\nclean\n" + prompt
-        let (c, p) = InsertContext.resolve(snapshot: FieldSnapshot(value: v, role: "AXTextArea"),
-                                           memoryTail: "git status please", pid: 1, bundleID: nil,
-                                           engine: nil, secureInput: false)
-        #expect(p == "none")
-        #expect(stage.apply("next one", c) == "Next one")
-    }
-
-    @Test func enterOnEmptyPromptsThenDictateGetsNoSpace() {
-        let start = "$ make\nok\n" + prompt
-        let memory = afterTyping("check the build", into: start)
+        .init(name: "cleared input after dictation", value: "$ make test\nok 12 tests\n" + prompt,
+              memory: .tail("check the build"), provider: "none", text: "run it again", expected: "Run it again"),
+        .init(name: "command run once, tail without position",
+              value: "$ make\nok\n$ git status please\nclean\n" + prompt,
+              memory: .tail("git status please"), provider: "none", text: "next one", expected: "Next one"),
         // Enter ran it, then Enter twice more on empty prompts.
-        let now = start + "check the build\nok\n" + prompt + "\n" + prompt + "\n" + prompt
-        let (c, p) = resolve(now, memory)
-        #expect(p == "none")
-        #expect(stage.apply("run it again", c) == "Run it again")
-    }
-
-    @Test func backspacedWholeLineGetsCapitalAndNoSpace() {
+        .init(name: "Enter on empty prompts then dictate",
+              value: "$ make\nok\n" + prompt + "check the build\nok\n" + prompt + "\n" + prompt + "\n" + prompt,
+              memory: .typed("check the build", into: "$ make\nok\n" + prompt), provider: "none",
+              text: "run it again", expected: "Run it again"),
         // The text survives once in the history (an earlier run), the input line was cleared.
-        let start = "$ check the build\nok\n" + prompt
-        let memory = afterTyping("check the build", into: start)
-        let (c, p) = resolve(start, memory)
-        #expect(p == "none")
-        #expect(stage.apply("new sentence", c) == "New sentence")
-    }
+        .init(name: "backspaced whole line", value: "$ check the build\nok\n" + prompt,
+              memory: .typed("check the build", into: "$ check the build\nok\n" + prompt), provider: "none",
+              text: "new sentence", expected: "New sentence"),
+        // A continuation on the input line still gets its space.
+        .init(name: "continuation on the input line", value: "$ make\nok\n" + prompt + "check the build",
+              memory: .typed("check the build", into: "$ make\nok\n" + prompt), provider: "anchoredValue.end",
+              text: "now", expected: " now"),
+    ]
 
-    @Test func continuationOnTheLineStillSpaced() {
-        let start = "$ make\nok\n" + prompt
-        let memory = afterTyping("check the build", into: start)
-        let (c, p) = resolve(start + "check the build", memory)
-        #expect(p == "anchoredValue.end")
-        #expect(stage.apply("now", c) == " now")
+    @Test(arguments: cases)
+    func warpBuffer(_ c: Case) {
+        let stage = TextHandlingStage.standard(smartSpacing: true, autoCapitalize: true)
+        let (ctx, p) = InsertContext.resolve(snapshot: FieldSnapshot(value: c.value, role: "AXTextArea"),
+                                             memory: c.memory.remembered, pid: 1, bundleID: nil,
+                                             engine: nil, secureInput: false)
+        #expect(p == c.provider)
+        #expect(stage.apply(c.text, ctx) == c.expected)
     }
 }

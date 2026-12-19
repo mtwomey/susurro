@@ -21,37 +21,35 @@ import Testing
                       role: "AXTextArea", placeholders: placeholders)
     }
 
-    @Test func emptyComposerEchoesGeneratedPlaceholder() {
-        // Hermes: value == generated leaf, valueLen=20.
-        let ctx = resolve(area("What's on your mind?", caret: 20, placeholders: ["What's on your mind?"]))
-        #expect(ctx.before == "")
-        #expect(stage.apply("Hello there.", ctx) == "Hello there.")
-    }
-
-    @Test func typedThenDeletedKeepsScaffoldingNewline() {
-        // Recorded in text-handling.log: valueLen=23 caret=22 / valueLen=21 caret=20.
-        for p in ["Describe what you need", "What's on your mind?"] {
-            let len = (p as NSString).length
-            let ctx = resolve(area(p + "\n", caret: len, placeholders: [p]))
-            #expect(ctx.before == "")
-            #expect(stage.apply("hello there", ctx) == "Hello there")
-        }
-    }
-
-    @Test func quillAndProseMirrorEmptyShapes() {
+    /// Empty-field shapes: each must resolve to an empty `before`, so the
+    /// dictation starts a sentence with no leading space.
+    static let emptyShapes: [(value: String, caret: Int, placeholders: [String])] = [
+        // Hermes composer: value == generated leaf, valueLen=20.
+        ("What's on your mind?", 20, ["What's on your mind?"]),
+        // Typed then deleted keeps a scaffolding newline (text-handling.log:
+        // valueLen=23 caret=22 / valueLen=21 caret=20).
+        ("Describe what you need\n", 22, ["Describe what you need"]),
+        ("What's on your mind?\n", 20, ["What's on your mind?"]),
         // Quill: .ql-blank::before + <p><br></p>; ProseMirror: p.is-empty::before.
-        #expect(resolve(area("Message #general\n", caret: 16, placeholders: ["Message #general"])).before == "")
-        #expect(resolve(area("Type / for commands\n", caret: 19, placeholders: ["Type / for commands"])).before == "")
-    }
+        ("Message #general\n", 16, ["Message #general"]),
+        ("Type / for commands\n", 19, ["Type / for commands"]),
+        // AXPlaceholderValue echoed as the value.
+        ("Search", 6, ["Search"]),
+        // Zero-width and newline-only fields.
+        ("\u{200B}", 1, []),
+        ("\n", 0, []),
+        ("\u{FEFF}\n", 1, []),
+        // Already empty: Zen/Slack shapes from the log, and aria-placeholder/
+        // textarea/input placeholders (Chrome: value "" with AXPlaceholderValue set).
+        ("", 0, ["Write a reply"]),
+    ]
 
-    @Test func axPlaceholderValueEchoIsEmpty() {
-        #expect(resolve(area("Search", caret: 6, placeholders: ["Search"])).before == "")
-    }
-
-    @Test func zeroWidthAndNewlineOnlyFieldsAreEmpty() {
-        #expect(resolve(area("\u{200B}", caret: 1)).before == "")
-        #expect(resolve(area("\n", caret: 0)).before == "")
-        #expect(resolve(area("\u{FEFF}\n", caret: 1)).before == "")
+    @Test(arguments: emptyShapes)
+    func emptyShapeResolvesToEmptyField(_ shape: (value: String, caret: Int, placeholders: [String])) {
+        let ctx = resolve(area(shape.value, caret: shape.caret, placeholders: shape.placeholders))
+        #expect(ctx.before == "")
+        #expect(stage.apply("hello there", ctx) == "Hello there")
+        #expect(stage.apply("Hello there.", ctx) == "Hello there.")
     }
 
     @Test func realTextIsUntouched() {
@@ -64,12 +62,6 @@ import Testing
         #expect(c2.before == "Ask anything you like")
         // A native field with text and a placeholder attribute: unchanged.
         #expect(resolve(area("Dear Kim,", caret: 9, placeholders: ["Message"])).before == "Dear Kim,")
-    }
-
-    @Test func alreadyEmptyShapesUnchanged() {
-        // Zen/Slack empty shapes from the log, and aria-placeholder/textarea/input
-        // placeholders (Chrome: value "" with AXPlaceholderValue set).
-        #expect(resolve(area("", caret: 0, placeholders: ["Write a reply"])).before == "")
     }
 
     @Test func sanitizedMarksEmptyEchoAndIsIdempotent() {

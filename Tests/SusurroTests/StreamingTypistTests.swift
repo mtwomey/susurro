@@ -86,25 +86,21 @@ import Testing
         #expect(s.preview("") == nil)
     }
 
-    @Test func reconcileAppendsWhenStreamMatches() {
-        // Field: "Hello. " + streamed "We left"; plan: type " We left early." after "Hello."
-        let e = StreamingTypist.reconcile(physicalBefore: "Hello. We left", base: "Hello.", deleteCount: 0,
-                                          text: " We left early.")
-        #expect(e == .init(deleteBackward: 0, text: " early."))
-    }
-
-    @Test func reconcileWithRetractedMarkAndContinuation() {
+    static let reconcileCases: [(physicalBefore: String, base: String, deleteCount: Int, text: String,
+                                 expected: StreamingTypist.Edit)] = [
+        // Stream matches: field "Hello. " + streamed "We left"; plan: type " We left early." after "Hello."
+        ("Hello. We left", "Hello.", 0, " We left early.", .init(deleteBackward: 0, text: " early.")),
         // Shown mark "." was retracted by the stream; field "Hello and then"; the
         // plan (against "Hello.") retracts the mark: delete 1, type " and then we".
-        let e = StreamingTypist.reconcile(physicalBefore: "Hello and then", base: "Hello.", deleteCount: 1,
-                                          text: " and then we.")
-        #expect(e == .init(deleteBackward: 0, text: " we."))
-    }
-
-    @Test func reconcileFixesWrongEarlyJoin() {
+        ("Hello and then", "Hello.", 1, " and then we.", .init(deleteBackward: 0, text: " we.")),
         // Stream guessed continuation (mark retracted, lower case); final is a sentence break.
-        let e = StreamingTypist.reconcile(physicalBefore: "Hello and then", base: "Hello.", deleteCount: 0,
-                                          text: " And then.")
-        #expect(e == .init(deleteBackward: 9, text: ". And then."))
+        ("Hello and then", "Hello.", 0, " And then.", .init(deleteBackward: 9, text: ". And then.")),
+    ]
+
+    @Test(arguments: reconcileCases)
+    func reconcile(_ c: (physicalBefore: String, base: String, deleteCount: Int, text: String,
+                         expected: StreamingTypist.Edit)) {
+        #expect(StreamingTypist.reconcile(physicalBefore: c.physicalBefore, base: c.base,
+                                          deleteCount: c.deleteCount, text: c.text) == c.expected)
     }
 }

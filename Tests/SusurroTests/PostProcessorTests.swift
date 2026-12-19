@@ -45,86 +45,52 @@ import Testing
         #expect(makeProcessor().process(input) == expected)
     }
 
-    // MARK: Documented divergences from Python (bug fixes)
+    // MARK: Bundled defaults beyond Python parity
 
-    @Test func newLineActuallyInsertsNewline() {
-        // Python golden was "First line second line" — its whitespace collapse
-        // destroyed the newline it had just inserted.
-        #expect(makeProcessor().process("first line new line second line")
-                == "First line\nsecond line")
+    @Test(arguments: [
+        // Divergence from Python (bug fix): its golden was "First line second line" —
+        // its whitespace collapse destroyed the newline it had just inserted.
+        ("first line new line second line", "First line\nsecond line"),
+        // Divergence from Python (bug fix): its golden was "Use a \\\\ to escape it" (two backslashes).
+        ("use a backslash to escape it", "Use a \\ to escape it"),
+        // noSpaceBefore: colon/semicolon ship with "noSpaceBefore": true, so the space
+        // whisper leaves before the trigger word is stripped as for comma/period/?/!.
+        ("add a section colon this is the content", "Add a section: this is the content"),
+        ("list the items semicolon then continue", "List the items; then continue"),
+    ])
+    func bundledDefaults(_ input: String, _ expected: String) {
+        #expect(makeProcessor().process(input) == expected)
     }
 
-    @Test func backslashInsertsSingleBackslash() {
-        // Python golden was "Use a \\\\ to escape it" (two backslashes).
-        #expect(makeProcessor().process("use a backslash to escape it")
-                == "Use a \\ to escape it")
-    }
+    // MARK: User rules files
 
-    // MARK: New capabilities
-
-    @Test func disabledRuleIsInert() throws {
+    /// A processor reading `json` as the user's rules file (in a fresh temp dir).
+    private func processor(rules json: String) throws -> PostProcessor {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("susurro-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("rules.json")
-        try """
+        try json.write(to: url, atomically: true, encoding: .utf8)
+        return PostProcessor(userRulesURL: url)
+    }
+
+    static let disabledComma = """
         {
             "options": { "pairQuotes": true, "autoCapitalize": false, "normalizeWhitespace": true },
             "punctuation": [ { "say": "comma", "insert": ",", "enabled": false } ],
             "substitutions": [],
             "regexRules": []
         }
-        """.write(to: url, atomically: true, encoding: .utf8)
-        let processor = PostProcessor(userRulesURL: url)
-        #expect(processor.process("one comma two") == "one comma two")
-    }
-
-    @Test func substitutionFixesJargon() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("susurro-tests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("rules.json")
-        try """
+        """
+    static let jargon = """
         {
             "options": { "pairQuotes": true, "autoCapitalize": true, "normalizeWhitespace": true },
             "punctuation": [],
             "substitutions": [ { "match": "launch DP list", "replace": "launchd plist" } ],
             "regexRules": []
         }
-        """.write(to: url, atomically: true, encoding: .utf8)
-        let processor = PostProcessor(userRulesURL: url)
-        #expect(processor.process("update the launch DP list and rebuild")
-                == "Update the launchd plist and rebuild")
-    }
-
-    @Test func invalidUserFileFallsBackToDefaults() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("susurro-tests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("rules.json")
-        try "{ this is not json".write(to: url, atomically: true, encoding: .utf8)
-        let processor = PostProcessor(userRulesURL: url)
-        #expect(processor.process("hello comma world") == "Hello, world")
-    }
-
-    // MARK: noSpaceBefore (colon/semicolon and custom symbols)
-
-    @Test func colonAndSemicolonHugPrecedingWord() {
-        // Bundled defaults: colon/semicolon ship with "noSpaceBefore": true,
-        // so the space whisper leaves before the trigger word gets stripped
-        // the same way it already does for comma/period/?/!.
-        #expect(makeProcessor().process("add a section colon this is the content")
-                == "Add a section: this is the content")
-        #expect(makeProcessor().process("list the items semicolon then continue")
-                == "List the items; then continue")
-    }
-
-    @Test func noSpaceBeforeIsOptInForCustomSymbols() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("susurro-tests-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent("rules.json")
-        try """
+        """
+    static let customSymbols = """
         {
             "options": { "pairQuotes": true, "autoCapitalize": true, "normalizeWhitespace": true },
             "punctuation": [
@@ -134,14 +100,22 @@ import Testing
             "substitutions": [],
             "regexRules": []
         }
-        """.write(to: url, atomically: true, encoding: .utf8)
-        let processor = PostProcessor(userRulesURL: url)
+        """
+
+    static let userRuleCases: [(name: String, rules: String, input: String, expected: String)] = [
+        ("a disabled rule is inert", disabledComma, "one comma two", "one comma two"),
+        ("a substitution fixes jargon", jargon, "update the launch DP list and rebuild",
+         "Update the launchd plist and rebuild"),
+        ("an invalid file falls back to the bundled defaults", "{ this is not json", "hello comma world",
+         "Hello, world"),
         // "arrow" opted in via noSpaceBefore -> hugs the preceding word.
-        #expect(processor.process("click next arrow open settings")
-                == "Click next\u{2192} open settings")
-        // "tilde" didn't opt in -> keeps the space, same as any other
-        // word-boundary substitution today.
-        #expect(processor.process("home tilde documents")
-                == "Home ~ documents")
+        ("noSpaceBefore opted in", customSymbols, "click next arrow open settings", "Click next\u{2192} open settings"),
+        // "tilde" didn't opt in -> keeps the space, like any word-boundary substitution.
+        ("noSpaceBefore not opted in", customSymbols, "home tilde documents", "Home ~ documents"),
+    ]
+
+    @Test(arguments: userRuleCases)
+    func userRules(_ c: (name: String, rules: String, input: String, expected: String)) throws {
+        #expect(try processor(rules: c.rules).process(c.input) == c.expected, "\(c.name)")
     }
 }

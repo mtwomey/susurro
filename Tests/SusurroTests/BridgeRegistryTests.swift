@@ -43,32 +43,35 @@ private struct StubBridge: LatchingBridge, ContextReadingBridge {
         #expect(r.latchBridge(.axSelectedText)?.documentNoun == "document")
     }
 
-    @Test func notAllowlistedIsTheGenericPill() {
-        let r = LatchPolicy.engage(request, allowlist: LatchAllowlist(entries: []), registry: BridgeRegistry([StubBridge()]))
-        guard case .failure(let refusal) = r else { Issue.record("engaged"); return }
-        #expect(refusal == .notAllowlisted)
-        #expect(refusal.pill(appName: "Stub") == "Latching isn't supported in Stub")
+    /// Why latching was refused, and the pill shown: a bridge's own pill when
+    /// it has one, otherwise the generic "not supported" pill.
+    struct Refusal: Sendable, CustomTestStringConvertible {
+        var name: String
+        var allowlisted = true
+        var compiledIn = true
+        var failure: BridgeError?
+        var bridgePill: String?
+        var refusal: LatchRefusal
+        var pill = "Latching isn't supported in Stub"
+        var testDescription: String { name }
     }
 
-    @Test func allowlistedButNotCompiledIn() {
-        let r = LatchPolicy.engage(request, allowlist: allow, registry: BridgeRegistry([]))
+    @Test(arguments: [
+        Refusal(name: "not allowlisted", allowlisted: false, refusal: .notAllowlisted),
+        Refusal(name: "allowlisted but not compiled in", compiledIn: false,
+                refusal: .bridgeMissing(BridgeID(rawValue: "stub"))),
+        Refusal(name: "bridge failure with its own pill", failure: .notEnabled, bridgePill: "Turn it on",
+                refusal: .bridgeFailed(.notEnabled, pill: "Turn it on"), pill: "Turn it on"),
+        Refusal(name: "bridge failure without a pill", failure: .noTarget,
+                refusal: .bridgeFailed(.noTarget, pill: nil)),
+    ])
+    func refusal(_ c: Refusal) {
+        var b = StubBridge(); b.failure = c.failure; b.pill = c.bridgePill
+        let r = LatchPolicy.engage(request, allowlist: c.allowlisted ? allow : LatchAllowlist(entries: []),
+                                   registry: BridgeRegistry(c.compiledIn ? [b] : []))
         guard case .failure(let refusal) = r else { Issue.record("engaged"); return }
-        #expect(refusal == .bridgeMissing(BridgeID(rawValue: "stub")))
-        #expect(refusal.pill(appName: "Stub") == "Latching isn't supported in Stub")
-    }
-
-    @Test func bridgeFailureUsesTheBridgePillOrTheGenericOne() {
-        var b = StubBridge(); b.failure = .notEnabled; b.pill = "Turn it on"
-        guard case .failure(let r1) = LatchPolicy.engage(request, allowlist: allow, registry: BridgeRegistry([b])) else {
-            Issue.record("engaged"); return
-        }
-        #expect(r1 == .bridgeFailed(.notEnabled, pill: "Turn it on"))
-        #expect(r1.pill(appName: "Stub") == "Turn it on")
-        b.failure = .noTarget; b.pill = nil
-        guard case .failure(let r2) = LatchPolicy.engage(request, allowlist: allow, registry: BridgeRegistry([b])) else {
-            Issue.record("engaged"); return
-        }
-        #expect(r2.pill(appName: "Stub") == "Latching isn't supported in Stub")
+        #expect(refusal == c.refusal)
+        #expect(refusal.pill(appName: "Stub") == c.pill)
     }
 
     @Test func engagesAndPassesTheRequest() {

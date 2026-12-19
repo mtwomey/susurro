@@ -31,52 +31,59 @@ import Testing
         #expect(stage.apply("Next message.", ctx) == "Next message.")
     }
 
-    @Test func unknownContextIsTreatedAsEmptyField() {
-        #expect(stage.apply("hello there", .unknown) == "Hello there")
-        #expect(stage.apply(" hello", .unknown) == "Hello")
+    /// One row per stage decision: `before` is the text left of the caret
+    /// (read via AX); nil means unknown context, treated as an empty field.
+    struct ApplyCase: Sendable, CustomTestStringConvertible {
+        var text: String
+        var before: String?
+        var expected: String
+        var smartSpacing = true
+        var autoCapitalize = true
+        var testDescription: String { "\(text.debugDescription) after \(before?.debugDescription ?? "unknown")"
+            + (smartSpacing ? "" : " smartSpacing=off") + (autoCapitalize ? "" : " autoCapitalize=off") }
     }
 
-    // MARK: symptom 2 — double space after a user-typed space
+    static let applyCases: [ApplyCase] = [
+        // unknown context is treated as an empty field
+        .init(text: "hello there", before: nil, expected: "Hello there"),
+        .init(text: " hello", before: nil, expected: "Hello"),
+        // symptom 2 — double space after a user-typed space
+        .init(text: "We should go", before: "I think ", expected: "we should go"),
+        .init(text: "we should go", before: "I think\t", expected: "we should go"),
+        // cleanup's leading whitespace is dropped
+        .init(text: "  we should go", before: "I think ", expected: "we should go"),
+        .init(text: "  we should go", before: "I think", expected: " we should go"),
+        // symptom 3 — capital letter on a continuation
+        .init(text: "We should go", before: "I think", expected: " we should go"),
+        .init(text: "We should go", before: "Well,", expected: " we should go"),
+        // continuation keeps the pronoun I and internal capitals
+        .init(text: "I agree", before: "and so", expected: " I agree"),
+        .init(text: "I'm in", before: "and so", expected: " I'm in"),
+        .init(text: "iOS is fine", before: "and", expected: " iOS is fine"),
+        .init(text: "NASA called", before: "and", expected: " NASA called"),
+        .init(text: "McDonald said", before: "and", expected: " McDonald said"),
+        // after a sentence end: capitalise
+        .init(text: "we should go", before: "Done.", expected: " We should go"),
+        .init(text: "we should go", before: "Really? ", expected: "We should go"),
+        .init(text: "we should go", before: "He said \"stop.\"", expected: " We should go"),
+        .init(text: "we should go", before: "Line one\n", expected: "We should go"),
+        // leading-space rules: no space after openers or before attached punctuation
+        .init(text: "see above", before: "note (", expected: "see above"),
+        .init(text: "hello", before: "she said \"", expected: "hello"),
+        .init(text: "hello", before: "she said \"hi\"", expected: " hello"),
+        .init(text: ", and more", before: "this", expected: ", and more"),
+        // toggles: smart spacing off leaves spacing and continuation alone
+        .init(text: "We should go", before: "I think", expected: "We should go", smartSpacing: false),
+        .init(text: "hello", before: nil, expected: "Hello", smartSpacing: false),
+        // toggles: auto-capitalize off never upper-cases
+        .init(text: "hello", before: nil, expected: "hello", autoCapitalize: false),
+        .init(text: "Hello", before: "so", expected: " hello", autoCapitalize: false),
+    ]
 
-    @Test func userTypedSpaceIsNotDoubled() {
-        #expect(stage.apply("We should go", ax("I think ")) == "we should go")
-        #expect(stage.apply("we should go", ax("I think\t")) == "we should go")
-    }
-
-    @Test func cleanupLeadingWhitespaceIsDropped() {
-        #expect(stage.apply("  we should go", ax("I think ")) == "we should go")
-        #expect(stage.apply("  we should go", ax("I think")) == " we should go")
-    }
-
-    // MARK: symptom 3 — capital letter on a continuation
-
-    @Test func continuationIsLowerCased() {
-        #expect(stage.apply("We should go", ax("I think")) == " we should go")
-        #expect(stage.apply("We should go", ax("Well,")) == " we should go")
-    }
-
-    @Test func continuationKeepsPronounIAndInternalCapitals() {
-        #expect(stage.apply("I agree", ax("and so")) == " I agree")
-        #expect(stage.apply("I'm in", ax("and so")) == " I'm in")
-        #expect(stage.apply("iOS is fine", ax("and")) == " iOS is fine")
-        #expect(stage.apply("NASA called", ax("and")) == " NASA called")
-        #expect(stage.apply("McDonald said", ax("and")) == " McDonald said")
-    }
-
-    @Test func afterSentenceEndCapitalises() {
-        #expect(stage.apply("we should go", ax("Done.")) == " We should go")
-        #expect(stage.apply("we should go", ax("Really? ")) == "We should go")
-        #expect(stage.apply("we should go", ax("He said \"stop.\"")) == " We should go")
-        #expect(stage.apply("we should go", ax("Line one\n")) == "We should go")
-    }
-
-    // MARK: leading-space rules
-
-    @Test func noSpaceAfterOpenersOrBeforeAttachedPunctuation() {
-        #expect(stage.apply("see above", ax("note (")) == "see above")
-        #expect(stage.apply("hello", ax("she said \"")) == "hello")
-        #expect(stage.apply("hello", ax("she said \"hi\"")) == " hello")
-        #expect(stage.apply(", and more", ax("this")) == ", and more")
+    @Test(arguments: applyCases)
+    func stageApply(_ c: ApplyCase) {
+        let s = TextHandlingStage.standard(smartSpacing: c.smartSpacing, autoCapitalize: c.autoCapitalize)
+        #expect(s.apply(c.text, c.before.map { ax($0) } ?? .unknown) == c.expected)
     }
 
     // MARK: context resolution
@@ -99,20 +106,6 @@ import Testing
                                       pid: 1, bundleID: nil, engine: nil, secureInput: true).0
         #expect(a.secureInput && a.before == nil && a.source == .none)
         #expect(b.secureInput && b.before == nil && b.source == .none)
-    }
-
-    // MARK: toggles
-
-    @Test func smartSpacingOffLeavesSpacingAndContinuationAlone() {
-        let s = TextHandlingStage.standard(smartSpacing: false, autoCapitalize: true)
-        #expect(s.apply("We should go", ax("I think")) == "We should go")
-        #expect(s.apply("hello", .unknown) == "Hello")
-    }
-
-    @Test func autoCapitalizeOffNeverUpperCases() {
-        let s = TextHandlingStage.standard(smartSpacing: true, autoCapitalize: false)
-        #expect(s.apply("hello", .unknown) == "hello")
-        #expect(s.apply("Hello", ax("so")) == " hello")
     }
 
     @Test func postProcessorCanDeferSentenceCase() throws {
@@ -156,18 +149,35 @@ import Testing
         #expect(snap.detail.contains("valueLen=12"))
     }
 
-    // Text markers
+    func buffer(_ v: String) -> FieldSnapshot { Self.buffer(v) }
+    static func buffer(_ v: String) -> FieldSnapshot { FieldSnapshot(value: v, role: "AXTextArea") }
 
-    @Test func markersMustBeAPrefixOfTheValue() {
-        let ok = FieldSnapshot(value: "draft text", markerBefore: "draft")
-        #expect(resolve(ok, memory: nil).1 == "textMarkers")
-        let doc = FieldSnapshot(value: "draft text", markerBefore: "Page title draft")
-        #expect(resolve(doc, memory: "xyz").1 == "none")
+    /// Which provider answers for a snapshot and a remembered tail (no
+    /// position). "none" means no context: the text is treated as a fresh start.
+    static let providerCases: [(snapshot: FieldSnapshot, memory: String?, provider: String)] = [
+        // text markers must be a prefix of the value
+        (FieldSnapshot(value: "draft text", markerBefore: "draft"), nil, "textMarkers"),
+        (FieldSnapshot(value: "draft text", markerBefore: "Page title draft"), "xyz", "none"),
+        // terminals: trailing newlines after the anchor are ignored
+        (buffer("x Hello there\n\n"), "Hello there.", "anchoredValue.end"),
+        // editors: mid-buffer anchor without a remembered position is unknown
+        (buffer(";; notes\nFirst line I said\n\nlater paragraph.\n"), "line I said", "none"),
+        // an ambiguous anchor (repeated phrase, no position) does not guess
+        (buffer("ok thanks\nok thanks\nmore"), "ok thanks", "none"),
+        // no anchor in a readable value
+        (buffer("lots of new output scrolled in"), "Hello there.", "none"),
+        // no memory means no anchor
+        (buffer("abc"), nil, "none"),
+    ]
+
+    @Test(arguments: providerCases)
+    func providerChoice(_ row: (snapshot: FieldSnapshot, memory: String?, provider: String)) {
+        let (c, p) = resolve(row.snapshot, memory: row.memory)
+        #expect(p == row.provider)
+        if row.provider == "none" { #expect(c.before == nil) }
     }
 
     // Anchored value: terminals (cursor at the end)
-
-    func buffer(_ v: String) -> FieldSnapshot { FieldSnapshot(value: v, role: "AXTextArea") }
 
     @Test func terminalDeletedFullStop() {
         let (c, p) = resolve(buffer("$ echo\nHello there"), memory: "Hello there.")
@@ -178,10 +188,6 @@ import Testing
     @Test func terminalTypedSpace() {
         let (c, _) = resolve(buffer("prompt> Hello there. "), memory: "Hello there.")
         #expect(stage.apply("it was late.", c) == "It was late.")
-    }
-
-    @Test func terminalTrailingNewlinesIgnored() {
-        #expect(resolve(buffer("x Hello there\n\n"), memory: "Hello there.").1 == "anchoredValue.end")
     }
 
     // Anchored value: editors (cursor mid-buffer, e.g. Emacs)
@@ -209,26 +215,6 @@ import Testing
                                            pid: 1, bundleID: nil, engine: nil, secureInput: false)
         #expect(p == "anchoredValue.interior")
         #expect(c.before?.hasSuffix("agreed on it") == true)
-    }
-
-    @Test func midBufferWithoutRememberedPositionIsUnknown() {
-        let text = ";; notes\nFirst line I said\n\nlater paragraph.\n"
-        #expect(resolve(buffer(text), memory: "line I said").1 == "none")
-    }
-
-    @Test func ambiguousAnchorWithReadableValueIsUnknown() {
-        let text = "ok thanks\nok thanks\nmore"
-        #expect(resolve(buffer(text), memory: "ok thanks").1 == "none")
-    }
-
-    @Test func noAnchorWithReadableValueIsUnknown() {
-        #expect(resolve(buffer("lots of new output scrolled in"), memory: "Hello there.").1 == "none")
-    }
-
-    @Test func noMemoryMeansNoAnchor() {
-        let (c, p) = resolve(buffer("abc"), memory: nil)
-        #expect(p == "none")
-        #expect(c.before == nil)
     }
 
     // Pluggability

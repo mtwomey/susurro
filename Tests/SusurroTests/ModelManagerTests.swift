@@ -48,9 +48,12 @@ import Testing
                 == "parakeet-tdt-0.6b-v2-coreml")
     }
 
-    @Test func parakeetHiddenOnIntel() {
-        #expect(!ModelManager.available(appleSilicon: false).contains { $0.engine == .parakeet })
-        #expect(ModelManager.available(appleSilicon: true).contains { $0.engine == .parakeet })
+    /// Core ML engines need Apple Silicon: hidden on Intel, listed on arm64.
+    @Test(arguments: [EngineKind.parakeet, .cohere])
+    func appleSiliconOnly(_ engine: EngineKind) {
+        #expect(engine.capabilities.requiresAppleSilicon)
+        #expect(!ModelManager.available(appleSilicon: false).contains { $0.engine == engine })
+        #expect(ModelManager.available(appleSilicon: true).contains { $0.engine == engine })
     }
 
     @Test func menuSectionsGroupByEngine() {

@@ -21,12 +21,6 @@ import Testing
         #expect(!ModelManager.catalog.contains { $0.engine == .cohere && $0.id != ModelManager.cohereNanoID })
     }
 
-    @Test func appleSiliconOnly() {
-        #expect(EngineKind.cohere.capabilities.requiresAppleSilicon)
-        #expect(!ModelManager.available(appleSilicon: false).contains { $0.engine == .cohere })
-        #expect(ModelManager.available(appleSilicon: true).contains { $0.engine == .cohere })
-    }
-
     @Test func repoSubfolderPathsAreStripped() {
         let files = [ModelManager.RepoFile(type: "file", path: "q8/vocab.json", size: 1),
                      ModelManager.RepoFile(type: "file", path: "q8/cohere_encoder_v3.mlmodelc/weights/weight.bin", size: 2),
@@ -76,10 +70,5 @@ import Testing
                                withIntermediateDirectories: true)
         #expect(TranscriptionEngines.kind(ofPath: dir.path) == .cohere)
         #expect(TranscriptionEngines.kind(ofPath: "/nonexistent/ggml-small.en.bin") == .whisper)
-    }
-
-    @Test func loadFailsOnIncompleteDirectory() {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cohere-empty-\(UUID().uuidString)")
-        #expect(throws: CohereEngineError.self) { try CohereEngine(modelDirectory: dir) }
     }
 }

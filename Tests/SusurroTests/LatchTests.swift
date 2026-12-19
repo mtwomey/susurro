@@ -19,23 +19,24 @@ import Testing
     let pin = LatchPin(method: .obsidianCLI, bundleID: "md.obsidian", appName: "Obsidian",
                        documentName: "Scratch", handle: "leaf-1|Scratch.md", documentNoun: "note")
 
-    @Test func deliveredWhenReadBackMatches() {
-        let rb = LatchReadBack(contextBefore: "Hello", inserted: " world.")
-        #expect(LatchDelivery.verify(sent: " world.", readBack: rb) == .delivered)
+    @Test(arguments: [
+        (" world.", LatchReadBack(contextBefore: "Hello", inserted: " world."), true, .delivered),
+        (" world.", LatchReadBack(contextBefore: "", inserted: " wor"), true, .failed(.readBackMismatch)),
+        ("x", nil, false, .failed(.targetGone)),
+        ("x", nil, true, .failed(.bridgeUnavailable)),
+    ] as [(sent: String, readBack: LatchReadBack?, targetAlive: Bool, outcome: LatchDelivery.Outcome)])
+    func verify(_ c: (sent: String, readBack: LatchReadBack?, targetAlive: Bool, outcome: LatchDelivery.Outcome)) {
+        #expect(LatchDelivery.verify(sent: c.sent, readBack: c.readBack, targetAlive: c.targetAlive) == c.outcome)
     }
 
-    @Test func mismatchIsReadBackMismatch() {
-        let rb = LatchReadBack(contextBefore: "", inserted: " wor")
-        let outcome = LatchDelivery.verify(sent: " world.", readBack: rb)
-        #expect(outcome == .failed(.readBackMismatch))
-    }
-
-    @Test func targetGoneAndUnavailable() {
-        #expect(LatchDelivery.verify(sent: "x", readBack: nil, targetAlive: false) == .failed(.targetGone))
-        #expect(LatchDelivery.verify(sent: "x", readBack: nil) == .failed(.bridgeUnavailable))
+    /// The pill names the app and the bridge's document noun.
+    @Test func targetGonePills() {
         #expect(LatchDelivery.pillText(.targetGone, pin: pin) == "Latch ended: Obsidian closed the note — text copied")
         var emacs = pin; emacs.method = .emacsServer; emacs.appName = "Emacs"; emacs.documentNoun = "buffer"
         #expect(LatchDelivery.pillText(.targetGone, pin: emacs) == "Latch ended: Emacs closed the buffer — text copied")
+        let text = LatchPin(method: .axSelectedText, bundleID: "com.apple.TextEdit", appName: "TextEdit",
+                            documentName: "Untitled", handle: "1")
+        #expect(LatchDelivery.pillText(.targetGone, pin: text) == "Latch ended: TextEdit closed the document — text copied")
     }
 }
 
@@ -86,22 +87,28 @@ final class FakeLatchTarget: LatchTarget, @unchecked Sendable {
 }
 
 @Suite struct LatchDeliverTests {
-    @Test func deliversAndVerifies() {
-        let t = FakeLatchTarget()
-        #expect(LatchDelivery.contextFailure(t.context()) == nil)
-        #expect(LatchDelivery.deliver(" world.", to: t) == .delivered)
-        #expect(t.text == "Hello world.")
+    /// Delivery through a (fake) bridge target, verified by read-back.
+    struct Case: Sendable, CustomTestStringConvertible {
+        var name: String
+        var mangle = false, alive = true, reachable = true
+        var outcome: LatchDelivery.Outcome
+        var contextFailure: LatchDelivery.Outcome?
+        var testDescription: String { name }
     }
 
-    @Test func goneUnavailableAndMismatchFail() {
+    @Test(arguments: [
+        Case(name: "delivered", outcome: .delivered, contextFailure: nil),
+        Case(name: "read-back mismatch", mangle: true, outcome: .failed(.readBackMismatch), contextFailure: nil),
+        Case(name: "target gone", alive: false, outcome: .failed(.targetGone), contextFailure: .failed(.targetGone)),
+        Case(name: "bridge unavailable", alive: false, reachable: false, outcome: .failed(.bridgeUnavailable),
+             contextFailure: .failed(.bridgeUnavailable)),
+    ])
+    func deliver(_ c: Case) {
         let t = FakeLatchTarget()
-        t.mangle = true
-        #expect(LatchDelivery.deliver(" x", to: t) == .failed(.readBackMismatch))
-        t.alive = false
-        #expect(LatchDelivery.contextFailure(t.context()) == .failed(.targetGone))
-        #expect(LatchDelivery.deliver(" y", to: t) == .failed(.targetGone))
-        t.reachable = false
-        #expect(LatchDelivery.deliver(" z", to: t) == .failed(.bridgeUnavailable))
+        t.mangle = c.mangle; t.alive = c.alive; t.reachable = c.reachable
+        #expect(LatchDelivery.contextFailure(t.context()) == c.contextFailure)
+        #expect(LatchDelivery.deliver(" world.", to: t) == c.outcome)
+        if c.outcome == .delivered { #expect(t.text == "Hello world.") }
     }
 }
 
@@ -120,11 +127,5 @@ final class FakeLatchTarget: LatchTarget, @unchecked Sendable {
         let data = try JSONEncoder().encode(LatchAllowlist.bundled.entries)
         #expect(String(decoding: data, as: UTF8.self).contains(#""method":"emacsServer""#))
         #expect(try JSONDecoder().decode([LatchCapability].self, from: data) == LatchAllowlist.bundled.entries)
-    }
-
-    @Test func pillNounComesFromTheBridge() {
-        let p = LatchPin(method: .axSelectedText, bundleID: "com.apple.TextEdit", appName: "TextEdit",
-                         documentName: "Untitled", handle: "1")
-        #expect(LatchDelivery.pillText(.targetGone, pin: p) == "Latch ended: TextEdit closed the document — text copied")
     }
 }
