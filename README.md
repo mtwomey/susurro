@@ -3,7 +3,8 @@
 Push-to-talk dictation for macOS. Hold a key anywhere, speak, release — your
 words are typed into whatever app has focus. Transcription runs entirely on
 your Mac via [whisper.cpp](https://github.com/ggerganov/whisper.cpp) or, optionally,
-NVIDIA's [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2)
+NVIDIA's [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) or
+[Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
 through [FluidAudio](https://github.com/FluidInference/FluidAudio); nothing
 leaves your machine.
 
@@ -21,7 +22,8 @@ leaves your machine.
   fully configurable via a human-editable `rules.json` (plus jargon fix-ups
   and regex rules), live-reloaded
 - Model manager: download/switch Whisper models (tiny → large-v3-turbo) or
-  NVIDIA Parakeet v2 (English, most accurate) from the menu
+  NVIDIA Parakeet v2 (English, most accurate) or Cohere Transcribe 2 Nano
+  (14 languages, English or auto-detect, clean or verbatim transcripts) from the menu
 - Optional on-device AI grammar cleanup (Apple Intelligence, macOS 26+)
 - One process, no daemons; starts at login if you want
 
@@ -113,6 +115,7 @@ size and a short note.
 | medium.en | Whisper | ~1.5 GB | high accuracy, slower |
 | large-v3-turbo | Whisper | ~1.6 GB | most accurate Whisper, multilingual |
 | parakeet-tdt-v2 | NVIDIA Parakeet | ~443 MB | English only, most accurate, Apple Silicon only |
+| cohere-transcribe-2-nano | Cohere Transcribe | ~528 MB | 14 languages, Apple Silicon only |
 
 Parakeet is optional; Susurro never switches you to it. On the project's test
 clips it made about a fifth as many word errors as small.en (2.4% vs 11.4%)
@@ -121,6 +124,17 @@ itself, and spoken punctuation ("comma", "new line", …) works the same way as
 with Whisper. The first load after downloading takes ~20 s while macOS
 compiles the model; later loads are quick. Details are in
 [`docs/history/PARAKEET_PLAN.md`](docs/history/PARAKEET_PLAN.md).
+
+Cohere Transcribe 2.0 Nano (q8 Core ML) is optional too. It has its own
+settings under its entry in the Model menu: **Language** (English, the
+default, or Auto-detect across its 14 languages) and **Transcript** (Clean,
+the default, which drops fillers like "um"; or Verbatim, which keeps them).
+On the project's test clips it made 3.0% word errors. The first load after
+downloading takes ~30 s while macOS compiles the model (a notice says so);
+later loads are quick. Very short or near-silent clips produce no text,
+because Cohere otherwise invents words on silence. The larger 2B model was
+measured and does not ship (~30 s per clip on an M2 Pro). Details are in
+[`docs/COHERE_PLAN.md`](docs/COHERE_PLAN.md).
 
 ## Notes
 
@@ -141,8 +155,13 @@ compiles the model; later loads are quick. Details are in
   run via [FluidAudio](https://github.com/FluidInference/FluidAudio) (Apache 2.0).
   The model is downloaded from Hugging Face on request and is not bundled
   with Susurro. The same credit appears in **About Susurro**.
+- Cohere Transcribe 2.0 Nano speech model © Cohere, licensed under
+  [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Core ML conversion by
+  [FluidInference](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml);
+  run via FluidAudio. Downloaded on request, not bundled; credited in **About Susurro**.
 - Full licence texts of the bundled code (whisper.cpp/ggml MIT, FluidAudio
-  Apache 2.0, and the fastcluster BSD-2 and VBx Apache 2.0 code it includes)
+  Apache 2.0, and the fastcluster BSD-2, VBx Apache 2.0, NemoTextProcessing
+  Apache 2.0 and TTS text-frontend code it includes)
   are in [Support/ThirdPartyNotices.txt](Support/ThirdPartyNotices.txt). They
   ship inside the app and open from **About Susurro → Licenses…**. Regenerate
   the file with `scripts/gen_third_party_notices.sh` after a dependency bump.
@@ -162,5 +181,7 @@ All developer docs live in [`docs/`](docs):
   feature (whisper initial-prompt biasing), with spike results
 - [`docs/history/PARAKEET_PLAN.md`](docs/history/PARAKEET_PLAN.md) — NVIDIA Parakeet TDT v2 engine: feasibility spike,
   catalog/download design, post-processing changes, whisper vs Parakeet A/B results
+- [`docs/COHERE_PLAN.md`](docs/COHERE_PLAN.md) — Cohere Transcribe 2 engine: FluidAudio 0.18.7 upgrade,
+  Nano/2B spike measurements, engine, settings and text-handling findings
 - [`docs/CHECKLIST.md`](docs/CHECKLIST.md) — manual release acceptance checklist
 - [`docs/releasing.md`](docs/releasing.md) — step-by-step release process including Homebrew tap update

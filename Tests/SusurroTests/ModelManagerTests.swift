@@ -38,9 +38,14 @@ import Testing
         #expect(parakeet.requiredEntries.contains(ModelNames.ASR.vocabularyFile))
     }
 
-    @Test func parakeetDirectoryNameMatchesFluidAudio() {
-        #expect(ModelManager.parakeetV2DirectoryName
-                == AsrModels.defaultCacheDirectory(for: .v2).lastPathComponent)
+    /// Existing installs keep their folder: FluidAudio 0.18 renamed its own
+    /// cache folder to "parakeet-tdt-0.6b-v2" (Repo.folderName strips
+    /// "-coreml"), but ParakeetEngine loads the exact directory via loadLocal,
+    /// so Susurro's folder name is decoupled from FluidAudio's (BEA-933).
+    @Test func parakeetDirectoryNameUnchangedForExistingInstalls() {
+        #expect(ModelManager.parakeetV2DirectoryName == "parakeet-tdt-0.6b-v2-coreml")
+        #expect(ModelManager.model(id: ModelManager.parakeetV2ID)?.storageName
+                == "parakeet-tdt-0.6b-v2-coreml")
     }
 
     @Test func parakeetHiddenOnIntel() {
@@ -50,7 +55,7 @@ import Testing
 
     @Test func menuSectionsGroupByEngine() {
         let arm = ModelManager.menuSections(appleSilicon: true)
-        #expect(arm.map(\.engine) == [.whisper, .parakeet])
+        #expect(arm.map(\.engine) == [.whisper, .parakeet, .cohere])
         #expect(arm[0].models.map(\.id) == ["tiny.en", "base.en", "small.en", "medium.en", "large-v3-turbo"])
         #expect(arm[1].models.map(\.id) == [ModelManager.parakeetV2ID])
         // Intel: no empty Parakeet section.
@@ -142,10 +147,13 @@ import Testing
         #expect(manager.isDownloaded(parakeet))
         #expect(!seen.isEmpty)
         #expect((seen.max() ?? 0) > 0.99)
-        let models = try await AsrModels.load(from: manager.path(for: parakeet), version: .v2)
+        // Same path as ParakeetEngine: loadLocal on the exact directory (FluidAudio 0.18).
+        let models = try AsrModels.loadLocal(from: manager.path(for: parakeet), version: .v2)
         let asr = AsrManager(config: .default)
-        try await asr.initialize(models: models)
-        let text = try await asr.transcribe([Float](repeating: 0, count: 16_000 * 2), source: .microphone).text
+        try await asr.loadModels(models)
+        var state = TdtDecoderState.make()
+        let text = try await asr.transcribe(
+            [Float](repeating: 0, count: 16_000 * 2), decoderState: &state).text
         print("[live] progress callbacks: \(seen.count), silence transcript: '\(text)'")
         manager.delete(parakeet)
         #expect(!manager.isDownloaded(parakeet))

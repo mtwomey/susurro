@@ -46,6 +46,11 @@ public enum TranscriptionEngines {
         var isDir: ObjCBool = false
         let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
         let shape: EngineCapabilities.Artifact = exists && isDir.boolValue ? .directory : .file
+        // Two directory engines: a Cohere set is recognisable by its encoder.
+        if shape == .directory, FileManager.default.fileExists(
+            atPath: (path as NSString).appendingPathComponent(CohereEngine.requiredEntries[0])) {
+            return .cohere
+        }
         return EngineKind.allCases.first { $0.capabilities.artifact == shape } ?? .whisper
     }
 }

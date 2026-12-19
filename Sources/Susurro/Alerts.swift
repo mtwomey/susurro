@@ -11,9 +11,9 @@ enum Alerts {
         let alert = NSAlert()
         alert.messageText = "Susurro"
         let versionLine = build.map { "Version \(version) (\($0))" } ?? "Version \(version)"
-        // Model credit is required by CC-BY-4.0; shown regardless of the
-        // active model since the weights ship as a menu option.
-        alert.informativeText = "\(versionLine)\nMatthew Twomey\n\n\(ModelManager.parakeetAttribution)"
+        // Model credits (Parakeet CC-BY-4.0, Cohere Apache-2.0); shown
+        // regardless of the active model since the weights ship as menu options.
+        alert.informativeText = "\(versionLine)\nMatthew Twomey\n\n\(ModelManager.parakeetAttribution)\n\n\(ModelManager.cohereAttribution)"
         // NSAlert's default icon falls back to a generic placeholder for
         // .accessory-policy (menu-bar-only, no Dock tile) apps like this one
         // — NSApp.applicationIconImage doesn't reliably resolve without a

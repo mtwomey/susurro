@@ -30,7 +30,8 @@ struct DictationPipelineTests {
     /// Golden: the `susurro-cli --post` output captured on main c9eaa1e
     /// (Fixtures/golden, raw<TAB>processed) must come back unchanged from the
     /// pipeline for the raw engine transcripts of Fixtures/punct and Fixtures/ab.
-    @Test(arguments: ["post_whisper_punct", "post_whisper_ab", "post_parakeet_punct", "post_parakeet_ab"])
+    @Test(arguments: ["post_whisper_punct", "post_whisper_ab", "post_parakeet_punct", "post_parakeet_ab",
+                      "post_cohere_punct", "post_cohere_ab", "post_cohere_spoken"])
     func postGolden(_ name: String) throws {
         let text = try String(contentsOf: repoRoot.appendingPathComponent("Fixtures/golden/\(name).tsv"), encoding: .utf8)
         let rows = text.split(separator: "\n").compactMap { line -> (String, String)? in
@@ -38,7 +39,7 @@ struct DictationPipelineTests {
             return parts.count == 2 ? (String(parts[0]), String(parts[1])) : nil
         }
         #expect(rows.count >= 6)
-        let kind: EngineKind = name.contains("parakeet") ? .parakeet : .whisper
+        let kind: EngineKind = name.contains("parakeet") ? .parakeet : name.contains("cohere") ? .cohere : .whisper
         let pipeline = DictationPipeline(engine: FakeEngine(kind, transcripts: []), postProcessor: freshRules())
         for (raw, expected) in rows {
             #expect(pipeline.postProcessed(raw).replacingOccurrences(of: "\n", with: "\\n") == expected)
