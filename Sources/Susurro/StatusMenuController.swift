@@ -146,7 +146,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(formatNumbersItem)
 
         let streamItem = NSMenuItem(
-            title: "Experimental: Stream Text While Speaking",
+            title: "Stream Text While Speaking",
             action: #selector(toggleStreamWhileSpeaking(_:)),
             keyEquivalent: ""
         )
@@ -476,7 +476,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         settings.streamWhileSpeaking.toggle()
         sender.state = settings.streamWhileSpeaking ? .on : .off
         toast.show(settings.streamWhileSpeaking
-            ? "Streaming on (experimental) — hands-free types words as they settle"
+            ? "Streaming on — hands-free types words as they settle"
             : "Streaming off — hands-free types each chunk at the pause")
     }
 

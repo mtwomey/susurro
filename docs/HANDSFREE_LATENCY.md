@@ -368,6 +368,16 @@ the pending browser check on the Chromium path. The WebKit (Safari) path is stil
 Several chunks came back `outcome=empty` (nothing transcribed, 89-137 ms). That is the same as
 today's behaviour for non-speech audio, so it is not a streaming effect.
 
+## Streaming default: on (board decision)
+
+The board decided that streaming should be on by default (BEA-941 comment a96ca9c6): the measured
+cost is negligible (per-chunk transcribe 0.07 s Parakeet / 0.19 s Cohere / 0.22 s Whisper on about
+5.5 s of speech; streaming adds about 3 previews per chunk). `Settings.streamWhileSpeaking` now
+defaults to true. An explicit off in the menu ("Stream Text While Speaking", the "Experimental" label
+is dropped) is stored and kept. Where the field can't be read, and in latch mode and password
+fields, behaviour is the same as before. Open risk: Safari/WebKit, Electron and Whisper streaming
+are not yet verified live.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.

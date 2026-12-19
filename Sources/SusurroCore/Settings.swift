@@ -61,7 +61,7 @@ public struct Settings: @unchecked Sendable {
     /// while still speaking and correct them in place at the chunk end. Off by
     /// default; off = today's behaviour.
     public var streamWhileSpeaking: Bool {
-        get { defaults.object(forKey: Key.streamWhileSpeaking) as? Bool ?? false }
+        get { defaults.object(forKey: Key.streamWhileSpeaking) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Key.streamWhileSpeaking) }
     }
 

@@ -14,12 +14,14 @@ import Testing
         (0..<Int(seconds * 16_000)).map { amp * sin(Float($0) * 0.2) }
     }
 
-    @Test func streamSettingDefaultsOff() {
+    @Test func streamSettingDefaultsOnAndRemembersOff() {
+        // Board decision (BEA-941): streaming on by default; an explicit off sticks.
         let defaults = UserDefaults(suiteName: "StreamingFoundationTests-\(UUID())")!
         let s = Settings(defaults: defaults)
-        #expect(s.streamWhileSpeaking == false)
-        s.streamWhileSpeaking = true
-        #expect(defaults.bool(forKey: Settings.Key.streamWhileSpeaking))
+        #expect(s.streamWhileSpeaking == true)
+        s.streamWhileSpeaking = false
+        #expect(defaults.object(forKey: Settings.Key.streamWhileSpeaking) as? Bool == false)
+        #expect(Settings(defaults: defaults).streamWhileSpeaking == false)
     }
 
     @Test func partialIsNilBeforeSpeechThenGrows() {
