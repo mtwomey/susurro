@@ -132,6 +132,36 @@ transcription. At 26-96x realtime, that is a few percent of engine load while sp
 for all three engines. The work is UI (provisional overlay text) plus cancelling stale previews, and
 committed text stays exactly as today. Estimated build effort: 1-2 days.
 
+## Live preview: design and measured stability
+
+How it would work: the hands-free overlay pill (today a level meter plus the latch label) gets one
+line of provisional text. Every 1.5 s while you speak, the engine re-transcribes the current chunk
+from its start to "now", and the overlay shows that text. Nothing is typed into the target app until
+the chunk ends. At the chunk end the normal pass runs on the whole chunk exactly as today: the same
+audio, the same joins, number rules and text stage. That text is typed, and the overlay line
+clears. Previews never type into the app, because taking typed text back (backspacing) in other apps
+is unreliable.
+
+Effect on accuracy: none on the committed text, which is the same pass as today. The only question
+is how often the preview shows something that later changes. Measured by transcribing 1.5 s, 3 s,
+... prefixes of every chunk (10 s cap, 0.8 s pause, all 5 sessions, 119 previews per engine) and
+comparing them with the final chunk text:
+
+| engine | preview words later revised (excluding the last word) | last, half-heard word revised |
+|---|---|---|
+| Parakeet | 3.1% (38 of 1241) | 35 of 119 |
+| Cohere | 1.5% (18 of 1211) | 18 of 119 |
+| Whisper | 2.6% (32 of 1208) | 30 of 119 |
+
+So the preview is mostly stable. The trailing word, usually cut mid-word, changes 15-30% of the
+time, so it should be shown dimmed. Words appear in the overlay about 1.5-3 s after they are
+spoken, versus about 3.3-4.5 s for typed text.
+
+Cost and risks: the extra transcription is a few percent of engine time (see above). A preview must
+never delay a commit: it is skipped when the engine is busy, and the commit takes priority. Cohere's
+short-input energy gate needs to apply to prefixes too. Effort: about 1-2 days (overlay text view,
+a preview timer on the engine queue, skip/cancel logic, tests).
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
