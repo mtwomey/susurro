@@ -162,6 +162,43 @@ never delay a commit: it is skipped when the engine is busy, and the commit take
 short-input energy gate needs to apply to prefixes too. Effort: about 1-2 days (overlay text view,
 a preview timer on the engine queue, skip/cancel logic, tests).
 
+## Streaming into the field with in-place corrections (board follow-up)
+
+The idea: type provisional text straight into the field and correct it in place when a later pass
+changes it. This was simulated from the same prefix transcripts (every 1.5 s, 10 s cap, 0.8 s pause,
+all 5 sessions, about 3.4 min of speech per engine). A correction means Backspace over the changed
+tail, then retype it. Word changes only: case and punctuation changes are not counted, so real
+corrections would be somewhat higher.
+
+| engine | policy | words typed before the chunk ends | those words appear | corrections | Backspaced chars |
+|---|---|---|---|---|---|
+| Parakeet | type every preview | 84% | 3.7 s earlier | 10.2/min | 151/min |
+| Parakeet | type only words stable in 2 consecutive previews | 53% | 3.2 s earlier | 0.9/min | 13/min |
+| Cohere | type every preview | 86% | 3.6 s earlier | 5.8/min | 98/min |
+| Cohere | stable in 2 previews | 53% | 3.1 s earlier | 0.6/min | 15/min |
+| Whisper | type every preview | 80% | 3.7 s earlier | 9.6/min | 161/min |
+| Whisper | stable in 2 previews | 50% | 3.2 s earlier | 0.6/min | 27/min |
+
+Simulation: `~/.hermes/state/BEA-941/stream.py` (not committed; it reads the local corpus).
+
+Mechanics and risks. Apple Dictation and IME-style tools show provisional text as input-method
+"marked text": the app itself holds the provisional span and replaces it, so corrections are always
+safe. Susurro types synthetic keystrokes from outside the app. A correction is a blind "Backspace N,
+retype", and it goes wrong if the field changed in between:
+- the user typed or clicked;
+- autocorrect, smart quotes or an autocomplete popup altered the text;
+- the app reorders fast keystrokes.
+
+Susurro already has the guard for this. Shown hands-free marks are retracted with Backspace only
+when the field is AX-readable and Susurro's own text sits right before the cursor
+(`InsertPlan`/`HandsFreeJoin.canRetract`). Streaming would reuse that rule:
+- In readable fields, type stable words and correct only when the guard passes.
+- When the guard fails, stop streaming for that chunk and commit normally.
+- In unreadable fields (terminals, some Electron apps, secure input), keep today's chunk commit.
+Effort: about 3-5 days behind an "experimental" toggle. A true input method (InputMethodKit, marked
+text) would be the robust form. It is a separate input source that the user must enable, about 1-2
+weeks of work.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
