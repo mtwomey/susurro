@@ -100,6 +100,16 @@ final class DictationController {
                                      secureInput: false, copyToClipboard: false, position: nil,
                                      continuesTail: true)
         Log.handsfree.event("stream edit typed=\(edit.text.count) deleted=\(edit.deleteBackward + retract) ok=\(result.typed)")
+        // Hold the queue until the field shows the edit (live run: a commit's
+        // AX read right after a stream edit saw the field without it and the
+        // guard failed). Up to ~400 ms.
+        let want = typist.streamed
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(50))
+            if let now = Self.textBeforeCursor(await FocusedFieldReader.read(pid: pid, bundleID: bundleID)),
+               now.hasSuffix(want) { return }
+        }
+        Log.handsfree.event("stream edit not visible in the field after 400 ms")
     }
 
     private enum LatchPlan {
@@ -382,7 +392,8 @@ final class DictationController {
                 } else if let streamed = streamFallback {
                     // Cursor moved after streaming: don't retype the streamed words.
                     let core = streamed.trimmingCharacters(in: .whitespaces)
-                    if let r = text.range(of: core), text.distance(from: text.startIndex, to: r.lowerBound) <= 2 {
+                    if let r = text.range(of: core, options: [.caseInsensitive]),
+                       text.distance(from: text.startIndex, to: r.lowerBound) <= 3 {
                         text = String(text[r.upperBound...]); deleteCount = 0
                     }
                 }

@@ -327,6 +327,26 @@ into hands-free at real-time pace, then a TextEdit + browser run with AX read-ba
     (`open -a TextEdit /tmp/bea941.txt`), assert that the AX focused role is AXTextArea before
     feeding, and repeat with Parakeet, Cohere and a browser textarea.
 
+## Streaming PoC, phase 3d: live run in TextEdit (Cohere): works
+
+Setup: the test build (`make app`) fed voice1 (60 s, the board's clips, 11 chunks) through the
+hands-free dev hook into a scratch `/tmp/bea941-*.txt` opened in TextEdit, with the AX focused role
+checked to be AXTextArea before feeding. The engine was the board's current one, Cohere Nano. All
+defaults were restored and the scratch file removed afterwards.
+
+- First live attempt (fixed since): 3 of 11 chunks failed the commit guard, and the fallback
+  retyped the streamed words ("…6:15 a.m. on our flight leaves at 6:15 a.m. on Friday…"). The cause
+  was a race: the commit's AX read ran right after a preview's keystrokes, before TextEdit had
+  applied them. The fallback match was also case-sensitive.
+  - Fix 1: a preview job now holds the insertion queue until the field shows its edit (AX poll,
+    50 ms steps, up to 400 ms).
+  - Fix 2: the fallback match is case-insensitive.
+- After the fix: 24 stream edits typed 451 of the 741 characters (61%) before their chunk ended.
+  0 Backspaces, 0 corrections, 0 guard failures. The final field text read back exactly as
+  expected: every sentence of the clips, correct joins and number formatting, no duplicates.
+
+Still to check before a board build: Parakeet, and a browser textarea (WebKit/Chromium marker path).
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
