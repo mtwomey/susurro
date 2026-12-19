@@ -152,6 +152,17 @@ extension DictationPipeline {
         public var chunkLastSpeech: [Int] = []
         public var chunkSeconds: [Double] = []
         public var chunkForced: [Bool] = []
+        /// Streaming PoC replay (BEA-941, `stream: true`): the field text rebuilt
+        /// from the StreamingTypist edits (must equal `typed`), chars typed before
+        /// the chunk ended, corrections and Backspaced chars, split into
+        /// corrections caused by the chunk's join (lead/mark/case at its start)
+        /// and by changed words.
+        public var streamField = ""
+        public var streamEarlyChars = 0
+        public var streamWordCorrections = 0
+        public var streamJoinCorrections = 0
+        public var streamBackspaced = 0
+        public var streamPreviews = 0
     }
 
     /// Replay a recording the way the app's hands-free pump handles it:
@@ -160,7 +171,8 @@ extension DictationPipeline {
     /// stage between pieces. Used by `susurro-cli --handsfree` and the golden
     /// tests (BEA-664).
     public func replayHandsFree(_ samples: [Float], minPause: Double? = nil, maxSegment: Double? = nil,
-                                capCutWindow: Double? = nil) throws -> HandsFreeReplay {
+                                capCutWindow: Double? = nil, stream: Bool = false,
+                                previewStep: Double = 1.5) throws -> HandsFreeReplay {
         var config = PauseSegmenter.Config()
         if let minPause { config.minPause = minPause }
         if let maxSegment { config.maxSegment = maxSegment }
@@ -181,6 +193,27 @@ extension DictationPipeline {
             let s0 = HandsFreeJoin.trimmedStart(chunkStart: start, firstSpeech: cut.firstSpeech)
             let chunk = Array(samples[s0..<cut.sample]); start = cut.sample
             guard cut.hasSpeech else { continue }
+            // Streaming PoC: provisional transcripts of the chunk-so-far every
+            // `previewStep` s, fed to a StreamingTypist (lead/case as the fresh path).
+            var typist = StreamingTypist(lead: out.typed.isEmpty ? "" : " ")
+            if stream {
+                let step = Int(previewStep * 16_000)
+                var k = 1
+                while k * step < chunk.count - 4_800 {
+                    let partial = clean(try engine.transcribe(samples: Array(chunk[0..<(k * step)])))
+                    out.streamPreviews += 1
+                    let before = out.typed
+                    let render: (String) -> String = { t in
+                        before.isEmpty ? t : ContinuationCase().apply(t, InsertContext(before: before, source: .selfTracked))
+                    }
+                    if let e = typist.preview(partial, render: render) {
+                        out.streamField.removeLast(e.deleteBackward); out.streamField += e.text
+                        out.streamEarlyChars += e.text.count; out.streamBackspaced += e.deleteBackward
+                        if e.deleteBackward > 0 { out.streamWordCorrections += 1 }
+                    }
+                    k += 1
+                }
+            }
             let tStart = Date()
             let text = clean(try engine.transcribe(samples: chunk))
             let tSec = -tStart.timeIntervalSinceNow
@@ -196,6 +229,7 @@ extension DictationPipeline {
             let previous = prev
             prev = current
             var jointTime: Duration?
+            let typedBefore = out.typed
             switch try handsFreeStep(joiner.accept(text, pid: 1), previous: previous, current: current,
                                      jointSeconds: &jointTime) {
             case .fresh(let t):
@@ -208,11 +242,30 @@ extension DictationPipeline {
             case .unresolved:
                 break
             }
+            if stream {
+                let typedNow = String(out.typed.dropFirst(typedBefore.count))
+                let span = typist.streamed
+                let common = span.commonPrefix(with: typedNow).count
+                let e = typist.commit(typedNow)
+                if e.deleteBackward > 0 {
+                    // Divergence inside the lead + first word = the join (mark,
+                    // space, first-letter case); later = a changed word.
+                    let leadLen = span.prefix(while: { $0 == " " }).count
+                    let firstWordEnd = leadLen + (span.dropFirst(leadLen).firstIndex(of: " ").map {
+                        span.dropFirst(leadLen).distance(from: span.dropFirst(leadLen).startIndex, to: $0) } ?? span.count - leadLen)
+                    if common < firstWordEnd { out.streamJoinCorrections += 1 } else { out.streamWordCorrections += 1 }
+                }
+                out.streamField.removeLast(e.deleteBackward); out.streamField += e.text
+                out.streamBackspaced += e.deleteBackward
+            }
             if let jointTime {
                 out.jointSeconds += Double(jointTime.components.seconds) + Double(jointTime.components.attoseconds) / 1e18
             }
         }
-        if let m = joiner.stop() { out.typed.append(m) }
+        if let m = joiner.stop() {
+            out.typed.append(m)
+            if stream { out.streamField.append(m) }
+        }
         return out
     }
 }

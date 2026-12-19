@@ -52,6 +52,7 @@ var handsFree = false   // --handsfree: segment each file like the app's hands-f
 var minPause: Double?
 var maxSegment: Double?     // --max-segment (BEA-941 sweep)
 var capCutWindow: Double?   // --cap-cut-window (BEA-941 sweep)
+var streamReplay = false    // --stream (BEA-941 streaming PoC replay)
 var engineKind: EngineKind?
 var modelPath: String?
 var cohereOptions = CohereOptions.default
@@ -67,6 +68,7 @@ while let a = it.next() {
     case "--gap":
         guard let v = it.next(), let d = Double(v) else { errPrint(usage); exit(1) }
         xGap = d
+    case "--stream": streamReplay = true
     case "--max-segment":
         guard let v = it.next(), let d = Double(v) else { errPrint(usage); exit(1) }
         maxSegment = d
@@ -212,7 +214,7 @@ do {
             let samples = try AudioFileLoader.loadSamples(url: URL(fileURLWithPath: path))
             recorder?.reset()
             let r = try pipeline.replayHandsFree(samples, minPause: minPause, maxSegment: maxSegment,
-                                                   capCutWindow: capCutWindow)
+                                                   capCutWindow: capCutWindow, stream: streamReplay)
             if let recorder, let recordPath {
                 let line = try JSONSerialization.data(withJSONObject: ["file": (path as NSString).lastPathComponent,
                                                                        "raw": recorder.calls], options: [.sortedKeys])
@@ -225,7 +227,11 @@ do {
             let out: [String: Any] = ["file": (path as NSString).lastPathComponent, "chunks": r.chunks,
                                       "decisions": r.decisions, "typed": r.typed, "jointSeconds": r.jointSeconds,
                                       "chunkCutSample": r.chunkCutSample, "chunkLastSpeech": r.chunkLastSpeech,
-                                      "chunkSeconds": r.chunkSeconds, "chunkForced": r.chunkForced]
+                                      "chunkSeconds": r.chunkSeconds, "chunkForced": r.chunkForced,
+                                      "stream": ["field": r.streamField, "fieldMatchesTyped": r.streamField == r.typed,
+                                                 "earlyChars": r.streamEarlyChars, "wordCorrections": r.streamWordCorrections,
+                                                 "joinCorrections": r.streamJoinCorrections, "backspaced": r.streamBackspaced,
+                                                 "previews": r.streamPreviews] as [String: Any]]
             let data = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys])
             print(String(data: data, encoding: .utf8)!)
         }

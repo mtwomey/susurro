@@ -204,6 +204,36 @@ Effort: about 3-5 days behind an "experimental" toggle. A true input method (Inp
 text) would be the robust form. It is a separate input source that the user must enable, about 1-2
 weeks of work.
 
+## Streaming PoC, phase 1: core policy + replay (BEA-941)
+
+- `StreamingTypist` (SusurroCore): pure policy. It streams words that two consecutive previews agree on
+  (ignoring the last, half-heard word), never retracts for a shorter agreement, and at the chunk end
+  returns the Backspace + retype edit that turns the streamed text into exactly the normal commit text.
+  9 unit tests.
+- `susurro-cli --handsfree --stream`: replays the app's hands-free path with previews every 1.5 s and
+  reports the stream edits. Invariant check: the field rebuilt from the stream edits equals the
+  non-streaming `typed` text in 15/15 sessions (5 sessions x 3 engines).
+
+Replay results (0.8 s pause, 10 s cap; held-mark join mode, i.e. fields Susurro can't read):
+
+| engine | set | chars typed early / total | word corrections | join corrections | Backspaced chars |
+|---|---|---|---|---|---|
+| Parakeet | voice (2 x 60 s) | 687 / 1530 | 0 | 17 | 610 |
+| Parakeet | say (3 x 30 s) | 1048 / 1711 | 4 | 1 | 213 |
+| Cohere | voice | 712 / 1476 | 1 | 17 | 635 |
+| Cohere | say | 1436 / 1714 | 9 | 1 | 540 |
+| Whisper | voice | 627 / 1455 | 1 | 17 | 590 |
+| Whisper | say | 1207 / 1703 | 8 | 3 | 548 |
+
+Changed words are rare. The cost is the join. The previous chunk's end mark and the next chunk's
+first-letter case are decided only when the next chunk ends. So when a chunk follows a sentence break,
+its streamed span starts " the ..." but must become ". The ...", and the replay rewrites the whole
+span (17 of 21 joins on the voice sessions). Phase 2 fixes that: decide the join at the first preview
+from the joint clip (A's speech tail + pause + B-so-far), stream with the right lead, and measure how
+often that early decision differs from the end-of-chunk decision. Readable fields use shown-mark mode
+(the mark is typed at the pause), so there only continuation joins would need it. App wiring (preview
+timer on the engine queue, the canRetract-style guard, the experimental toggle) comes after phase 2.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
