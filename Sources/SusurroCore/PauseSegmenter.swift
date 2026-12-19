@@ -82,6 +82,11 @@ public struct PauseSegmenter: Sendable {
     /// Absolute index of the start of the current (unfinished) segment.
     public var currentSegmentStart: Int { segmentStart }
 
+    /// Absolute start of the current segment's first speech frame (BEA-941 previews).
+    public var currentFirstSpeech: Int? {
+        frames.firstIndex(where: { $0.speech }).map { segmentStart + $0 * frameLen }
+    }
+
     public mutating func append(_ samples: [Float]) -> [Cut] {
         pending.append(contentsOf: samples)
         var cuts: [Cut] = []

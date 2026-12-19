@@ -259,6 +259,30 @@ guard (correct only when the field is readable and the streamed span sits right 
 otherwise abandon and commit fresh), and an "Experimental: stream text while speaking" toggle,
 default off. Then a live typing check in TextEdit and a browser, and a test build for the board.
 
+## Streaming PoC, phase 3a: app foundations
+
+- `Settings.streamWhileSpeaking` (default off) and a menu item "Experimental: Stream Text While Speaking"
+  with a toast. Turning it on does nothing yet: the preview path is phase 3b.
+- `HandsFreeSession.partial`: the unfinished segment's audio so far, trimmed like a dispatched chunk,
+  with its speech bounds. Backed by `PauseSegmenter.currentFirstSpeech`. Tests cover off-by-default,
+  nil before speech, growth, and reset after a cut.
+
+Phase 3b plan (app wiring):
+1. AppDelegate hands-free pump: every 1.5 s, when the toggle is on, the insertion queue is idle and
+   `hfSession.partial` holds at least 1.5 s, enqueue a preview job. It is never queued ahead of a
+   chunk, and it is dropped if a chunk arrives first.
+2. `DictationController.streamPreview`: transcribe the partial, filter it and format numbers like a
+   chunk. On the chunk's first preview, if a mark is held, decide the join early
+   (`HandsFreeJoin.jointClip` with `prevChunk` + the partial) and set the typist lead. Read the field;
+   stream only when it is readable and its text before the cursor ends with the span already
+   streamed. Type the edit through `executor.insert(text, deleteBackward:)`.
+3. Commit (`transcribeAndInsert`, before `InsertPlan.make`): when a streamed span exists and the
+   field still ends with it, plan against the field text minus the span, then type
+   `typist.commit(text)` when `deleteCount == 0`, else Backspace span + `deleteCount` and type the
+   text. When the guard fails, `abandon()` and insert as today after the span.
+4. Live check in TextEdit and a browser textarea with AX read-back, and the log lines
+   `stream preview/edit/correct`. Then a test build plus steps for the board (no install).
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.
