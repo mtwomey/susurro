@@ -89,4 +89,26 @@ import Testing
         #expect(s.preview(t) == nil)
         #expect(s.preview("") == nil)
     }
+
+    @Test func reconcileAppendsWhenStreamMatches() {
+        // Field: "Hello. " + streamed "We left"; plan: type " We left early." after "Hello."
+        let e = StreamingTypist.reconcile(physicalBefore: "Hello. We left", base: "Hello.", deleteCount: 0,
+                                          text: " We left early.")
+        #expect(e == .init(deleteBackward: 0, text: " early."))
+    }
+
+    @Test func reconcileWithRetractedMarkAndContinuation() {
+        // Shown mark "." was retracted by the stream; field "Hello and then"; the
+        // plan (against "Hello.") retracts the mark: delete 1, type " and then we".
+        let e = StreamingTypist.reconcile(physicalBefore: "Hello and then", base: "Hello.", deleteCount: 1,
+                                          text: " and then we.")
+        #expect(e == .init(deleteBackward: 0, text: " we."))
+    }
+
+    @Test func reconcileFixesWrongEarlyJoin() {
+        // Stream guessed continuation (mark retracted, lower case); final is a sentence break.
+        let e = StreamingTypist.reconcile(physicalBefore: "Hello and then", base: "Hello.", deleteCount: 0,
+                                          text: " And then.")
+        #expect(e == .init(deleteBackward: 9, text: ". And then."))
+    }
 }

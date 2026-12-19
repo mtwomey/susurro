@@ -283,6 +283,30 @@ Phase 3b plan (app wiring):
 4. Live check in TextEdit and a browser textarea with AX read-back, and the log lines
    `stream preview/edit/correct`. Then a test build plus steps for the board (no install).
 
+## Streaming PoC, phase 3b: app wiring (built, not yet live-tested)
+
+- AppDelegate `hfMaybeStreamPreview`: on the hands-free pump, when the toggle is on, nothing is
+  queued, not latched, and the chunk being spoken has grown 1.5 s since the last preview, it queues a
+  `streamPreview` job. The job runs on the insertion queue, so it never sits between a chunk and its
+  commit.
+- `DictationController.streamPreview`: transcribes the partial and cleans it the same way a chunk is
+  cleaned. On the first preview after a shown mark, it decides the join early (joint clip with
+  `prevChunk`). It then reads the field via AX and streams only when the field is readable, the
+  caret has no selection, the field's text before the caret still ends with the streamed span, and
+  the same app is frontmost. Text goes through the normal stage
+  (`TextHandlingStage.standard(...).apply`). An early continuation retracts the shown mark with the
+  first stream edit. When the guard fails, streaming stops for that chunk.
+- Commit (`transcribeAndInsert`): when a span was streamed and the field still ends with it, the plan
+  runs against the field as if nothing was streamed (the span is removed and a retracted mark is put
+  back). `StreamingTypist.reconcile` then types only the differing tail. When the guard failed, the
+  part of the chunk already streamed is not retyped.
+- Unreadable fields, held (never shown) marks, latch and secure input: no streaming, today's path.
+- 3 new reconcile tests; 377/377 pass; the app target builds.
+
+Not done yet: a live check. The dev feed hook is push-to-talk only. Next: a dev hook that feeds a WAV
+into hands-free at real-time pace, then a TextEdit + browser run with AX read-back and the
+`stream edit/correction` log lines, then a test build for the board.
+
 ## Findings
 
 - Word accuracy barely moves with minPause on any engine.

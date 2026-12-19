@@ -352,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard hfTimer != nil else { return }
         let pump = hfSession.pump(recorder)
         pump.chunks.forEach(hfDispatch)
+        hfMaybeStreamPreview()
         if pump.heardSpeech {
             overlay.setWarning(false)
             _ = hfEvent(.heardSpeech(at: now))
@@ -359,7 +360,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = hfEvent(.tick(at: now))
     }
 
+    /// Streaming PoC (BEA-941): every 1.5 s of the chunk being spoken, queue
+    /// one preview — only when nothing else is queued, never latched.
+    private var hfLastPreviewSamples = 0
+    private func hfMaybeStreamPreview() {
+        guard settings.streamWhileSpeaking, hfLatch == nil, insertionQueue.pending == 0,
+              let pid = hfPID, let partial = hfSession.partial else {
+            if hfSession.partial == nil { hfLastPreviewSamples = 0 }
+            return
+        }
+        let n = partial.samples.count
+        guard n >= 24_000, n - hfLastPreviewSamples >= 24_000 || n < hfLastPreviewSamples else { return }
+        hfLastPreviewSamples = n
+        let generation = dictation.gate.token, bundleID = hfBundleID
+        insertionQueue.enqueue(isCurrent: { [weak self] in self?.dictation.gate.isCurrent(generation) ?? false }) {
+            [weak self] in
+            await self?.dictation.streamPreview(partial, pid: pid, bundleID: bundleID, hfToken: generation)
+        }
+    }
+
     private func hfDispatch(_ info: HFChunk) {
+        hfLastPreviewSamples = 0
         let chunk = info.samples
         Log.handsfree.event("chunk \(chunk.count) samples")
         let generation = dictation.gate.token
@@ -377,6 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func hfEnd(insert: Bool, reason: HandsFreeMachine.StopReason?) {
         hfTimer?.invalidate()
         hfTimer = nil
+        hfLastPreviewSamples = 0
         if let hfAppObserver { NSWorkspace.shared.notificationCenter.removeObserver(hfAppObserver) }
         hfAppObserver = nil
         if insert {
@@ -406,6 +428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             dictation.gate.cancel() // drop chunks not yet typed, incl. one mid-transcription
             dictation.joiner.discard() // and the held mark with them
             dictation.prevChunk = nil
+            dictation.resetStream()
             latchToken = LatchToken.next()
             releaseLatch()
         }

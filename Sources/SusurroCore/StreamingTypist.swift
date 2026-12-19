@@ -80,6 +80,22 @@ public struct StreamingTypist: Sendable, Equatable {
         return edit
     }
 
+    /// Commit in the app (BEA-941 phase 3b): the field physically holds
+    /// `physicalBefore` (= the pre-stream text, minus a shown mark the stream
+    /// retracted, plus the streamed span). The normal path planned against the
+    /// pre-stream text `base` and wants to delete `deleteCount` then type
+    /// `text`. Returns the one edit that turns the physical field into that
+    /// target, touching only the differing tail.
+    public static func reconcile(physicalBefore: String, base: String, deleteCount: Int, text: String) -> Edit {
+        let target = String(base.dropLast(deleteCount)) + text
+        let common = physicalBefore.commonPrefix(with: target).count
+        return Edit(deleteBackward: physicalBefore.count - common, text: String(target.dropFirst(common)))
+    }
+
+    /// Mark the span as physically present without typing (after the caller
+    /// typed `edit` itself); used when the first stream edit also retracts a mark.
+    public mutating func adopt(streamed span: String) { streamed = span }
+
     /// Word identity for agreement: case- and punctuation-insensitive.
     static func key(_ w: String) -> String {
         String(w.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "'" })
