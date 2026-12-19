@@ -135,6 +135,16 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         smartSpacingItem.state = smartSpacingEnabled ? .on : .off
         menu.addItem(smartSpacingItem)
 
+        let formatNumbersItem = NSMenuItem(
+            title: "Format Numbers",
+            action: #selector(toggleFormatNumbers(_:)),
+            keyEquivalent: ""
+        )
+        formatNumbersItem.target = self
+        formatNumbersItem.state = settings.formatNumbers ? .on : .off
+        formatNumbersItem.toolTip = "Write spoken times, dates and digit strings as numbers (Cohere)"
+        menu.addItem(formatNumbersItem)
+
         cleanupItem = NSMenuItem(title: "AI Cleanup", action: #selector(cleanupAction), keyEquivalent: "")
         cleanupItem.target = self
         menu.addItem(cleanupItem)
@@ -442,6 +452,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         toast.show(copyToClipboard
             ? "Transcripts will also be copied to the clipboard"
             : "Clipboard untouched (except in password fields, where typing is blocked)")
+    }
+
+    @objc private func toggleFormatNumbers(_ sender: NSMenuItem) {
+        settings.formatNumbers.toggle()
+        sender.state = settings.formatNumbers ? .on : .off
+        toast.show(settings.formatNumbers
+            ? "Format Numbers on — \"at three thirty\" types as 3:30 (Cohere)"
+            : "Format Numbers off — numbers stay as the model writes them")
     }
 
     @objc private func toggleSmartSpacing(_ sender: NSMenuItem) {

@@ -11,6 +11,7 @@ public struct Settings: @unchecked Sendable {
         public static let llmCleanupEnabled = "llmCleanupEnabled"
         public static let copyToClipboard = "copyToClipboard"
         public static let smartSpacingEnabled = "smartSpacingEnabled"
+        public static let formatNumbers = "formatNumbers"
         public static let devFeedHook = "DevFeedHook"
         public static let pttKeyID = "pttKeyID"
         /// Stored under the pre-rename name so upgrades keep the choice.
@@ -46,6 +47,13 @@ public struct Settings: @unchecked Sendable {
     public var smartSpacingEnabled: Bool {
         get { defaults.bool(forKey: Key.smartSpacingEnabled) }
         nonmutating set { defaults.set(newValue, forKey: Key.smartSpacingEnabled) }
+    }
+
+    /// Format spoken numbers (times, dates, digit strings) for engines that
+    /// need it (BEA-939; Cohere today). Default on.
+    public var formatNumbers: Bool {
+        get { defaults.object(forKey: Key.formatNumbers) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.formatNumbers) }
     }
 
     /// Developer-only feed hook (no UI). Default off.

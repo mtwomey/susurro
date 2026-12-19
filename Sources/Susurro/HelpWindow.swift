@@ -111,6 +111,17 @@ final class HelpWindowController {
         Susurro falls back to remembering what it last typed.
         """)
 
+        heading("Format Numbers")
+        body("""
+        On by default. Writes spoken clock times, dates and digit strings as \
+        numbers: "at three thirty" becomes 3:30, "May fifth" becomes May 5th, \
+        "five five five, one two one two" becomes 5551212. It only rewrites \
+        when the wording is unambiguous, so "no one", "at nine" or "one of \
+        them" stay as words. Applies to Cohere today; Parakeet already \
+        formats numbers itself and Whisper is unchanged. Uncheck to type \
+        numbers exactly as the model writes them.
+        """)
+
         heading("AI Cleanup")
         body("""
         Optional grammar-and-punctuation pass over your transcript using \
