@@ -57,9 +57,9 @@ public struct Settings: @unchecked Sendable {
         nonmutating set { defaults.set(newValue, forKey: Key.formatNumbers) }
     }
 
-    /// Experimental (BEA-941 streaming PoC): in hands-free, type agreed words
-    /// while still speaking and correct them in place at the chunk end. Off by
-    /// default; off = today's behaviour.
+    /// BEA-941: in hands-free, type agreed words while still speaking and
+    /// correct them in place at the chunk end. On by default (board decision);
+    /// off = each chunk is typed at the pause.
     public var streamWhileSpeaking: Bool {
         get { defaults.object(forKey: Key.streamWhileSpeaking) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Key.streamWhileSpeaking) }

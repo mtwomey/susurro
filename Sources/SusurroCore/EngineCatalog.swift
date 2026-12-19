@@ -26,8 +26,7 @@ public enum EngineKind: String, Sendable, Equatable, CaseIterable {
                 menuSectionTitle: "Whisper (whisper.cpp)",
                 capabilities: EngineCapabilities(
                     artifact: .file, requiresAppleSilicon: false,
-                    emitsPunctuation: true, doesITN: false, supportsPrompt: true,
-                    streaming: false, emitsBracketTokens: true),
+                    emitsPunctuation: true, emitsBracketTokens: true),
                 defaultModelID: "small.en",
                 extraLookupPaths: [],
                 load: { path in try WhisperEngine(modelPath: path) })
@@ -36,8 +35,7 @@ public enum EngineKind: String, Sendable, Equatable, CaseIterable {
                 menuSectionTitle: "NVIDIA Parakeet (Apple Silicon)",
                 capabilities: EngineCapabilities(
                     artifact: .directory, requiresAppleSilicon: true,
-                    emitsPunctuation: true, doesITN: true, supportsPrompt: false,
-                    streaming: false, emitsBracketTokens: false),
+                    emitsPunctuation: true, emitsBracketTokens: false),
                 defaultModelID: "parakeet-tdt-v2",
                 // FluidAudio's own cache (BEA-632 spike) — handy on dev machines.
                 // 0.9.x named it "...-coreml"; 0.18 strips the suffix (BEA-933).
@@ -49,8 +47,7 @@ public enum EngineKind: String, Sendable, Equatable, CaseIterable {
                 menuSectionTitle: "Cohere Transcribe (Apple Silicon)",
                 capabilities: EngineCapabilities(
                     artifact: .directory, requiresAppleSilicon: true,
-                    emitsPunctuation: true, doesITN: false, supportsPrompt: false,
-                    streaming: false, emitsBracketTokens: false),
+                    emitsPunctuation: true, emitsBracketTokens: false),
                 defaultModelID: "cohere-transcribe-2-nano",
                 extraLookupPaths: [],
                 // Language / transcript mode come from the persisted settings.
@@ -79,24 +76,15 @@ public struct EngineCapabilities: Sendable, Equatable {
     public var requiresAppleSilicon: Bool
     /// Output carries its own punctuation and sentence casing.
     public var emitsPunctuation: Bool
-    /// Engine does inverse text normalisation (numbers, currency, times).
-    public var doesITN: Bool
-    /// Accepts a vocabulary / initial prompt.
-    public var supportsPrompt: Bool
-    /// Can emit partial results while audio is still arriving.
-    public var streaming: Bool
     /// Emits whisper-style non-speech tokens ("[BLANK_AUDIO]") that
     /// `TranscriptFilter` must strip; otherwise brackets are kept as text.
     public var emitsBracketTokens: Bool
 
     public init(artifact: Artifact, requiresAppleSilicon: Bool, emitsPunctuation: Bool,
-                doesITN: Bool, supportsPrompt: Bool, streaming: Bool, emitsBracketTokens: Bool) {
+                emitsBracketTokens: Bool) {
         self.artifact = artifact
         self.requiresAppleSilicon = requiresAppleSilicon
         self.emitsPunctuation = emitsPunctuation
-        self.doesITN = doesITN
-        self.supportsPrompt = supportsPrompt
-        self.streaming = streaming
         self.emitsBracketTokens = emitsBracketTokens
     }
 }

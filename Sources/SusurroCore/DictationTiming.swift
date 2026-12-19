@@ -20,23 +20,6 @@ public struct SessionGate: Sendable, Equatable {
     public func isCurrent(_ token: Int?) -> Bool { token == nil || token == generation }
 }
 
-/// One hands-free chunk: transcribe, then insert — skipped if the session was
-/// cancelled at either point. Mirrors the app's chunk step so the cancel race
-/// can be tested with a fake (slow) engine.
-public enum GatedChunk {
-    /// Returns true if `insert` ran.
-    @MainActor
-    public static func run(token: Int, gate: @MainActor () -> SessionGate,
-                           transcribe: @Sendable () async -> String,
-                           insert: @MainActor (String) -> Void) async -> Bool {
-        guard gate().isCurrent(token) else { return false }
-        let text = await transcribe()
-        guard gate().isCurrent(token) else { return false }
-        insert(text)
-        return true
-    }
-}
-
 // MARK: - F5: a cap that is really a cap
 
 /// Runs blocking `work` on a dispatch queue and returns its result, or nil as

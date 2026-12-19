@@ -22,11 +22,8 @@ import Testing
     @Test func capabilitiesPerEngine() {
         #expect(EngineKind.whisper.capabilities.emitsBracketTokens)
         #expect(!EngineKind.parakeet.capabilities.emitsBracketTokens)
-        #expect(EngineKind.parakeet.capabilities.doesITN)
-        #expect(!EngineKind.parakeet.capabilities.supportsPrompt)
         #expect(EngineKind.parakeet.capabilities.requiresAppleSilicon)
         #expect(!EngineKind.whisper.capabilities.requiresAppleSilicon)
-        #expect(EngineKind.allCases.allSatisfy { !$0.capabilities.streaming })
         #expect(EngineKind.whisper.menuSectionTitle == "Whisper (whisper.cpp)")
         #expect(EngineKind.parakeet.menuSectionTitle == "NVIDIA Parakeet (Apple Silicon)")
     }

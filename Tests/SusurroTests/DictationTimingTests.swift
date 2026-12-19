@@ -7,38 +7,6 @@ import Testing
 struct DictationTimingTests {
     // MARK: F2 — Esc while a chunk is mid-transcription
 
-    @Test func cancelDuringTranscriptionDropsTheChunk() async {
-        var gate = SessionGate()
-        var typed: [String] = []
-        let token = gate.token
-        let started = AsyncStream<Void>.makeStream()
-        let release = AsyncStream<Void>.makeStream()
-        let chunk = Task { @MainActor in
-            await GatedChunk.run(token: token, gate: { gate },
-                                 transcribe: {
-                                     started.continuation.yield()
-                                     for await _ in release.stream { break } // fake slow engine
-                                     return "words after escape"
-                                 },
-                                 insert: { typed.append($0) })
-        }
-        for await _ in started.stream { break }
-        gate.cancel()                      // Esc: "Hands-free discarded"
-        release.continuation.yield()       // engine finishes afterwards
-        let inserted = await chunk.value
-        #expect(!inserted)
-        #expect(typed.isEmpty)
-    }
-
-    @Test func uncancelledChunkIsInserted() async {
-        let gate = SessionGate()
-        var typed: [String] = []
-        let inserted = await GatedChunk.run(token: gate.token, gate: { gate },
-                                            transcribe: { "hello" }, insert: { typed.append($0) })
-        #expect(inserted)
-        #expect(typed == ["hello"])
-    }
-
     @Test func gateTokens() {
         var gate = SessionGate()
         let old = gate.token

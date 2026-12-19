@@ -145,11 +145,6 @@ public enum LatchDelivery {
         case failed(LatchFailure)
     }
 
-    public enum Action: Sendable, Equatable {
-        case copyToClipboard(String)
-        case pill(String)
-        case endLatch
-    }
 
     /// `readBack` nil means the bridge could not reach the target at all;
     /// `targetAlive` false means it answered that the target is gone.
@@ -157,15 +152,6 @@ public enum LatchDelivery {
         guard targetAlive else { return .failed(.targetGone) }
         guard let readBack else { return .failed(.bridgeUnavailable) }
         return readBack.inserted == sent ? .delivered : .failed(.readBackMismatch)
-    }
-
-    public static func actions(for outcome: Outcome, sent: String, pin: LatchPin) -> [Action] {
-        guard case .failed(let failure) = outcome else { return [] }
-        var actions: [Action] = []
-        if !sent.isEmpty { actions.append(.copyToClipboard(sent)) }
-        actions.append(.pill(pillText(failure, pin: pin)))
-        actions.append(.endLatch)
-        return actions
     }
 
     public static func pillText(_ failure: LatchFailure, pin: LatchPin) -> String {

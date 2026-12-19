@@ -68,10 +68,6 @@ public struct StreamingTypist: Sendable, Equatable {
         streamed = ""; lastWords = nil
     }
 
-    public mutating func reset(lead: String) {
-        self = StreamingTypist(lead: lead)
-    }
-
     private mutating func apply(_ target: String) -> Edit {
         let common = streamed.commonPrefix(with: target)
         let edit = Edit(deleteBackward: streamed.count - common.count, text: String(target.dropFirst(common.count)))
@@ -91,10 +87,6 @@ public struct StreamingTypist: Sendable, Equatable {
         let common = physicalBefore.commonPrefix(with: target).count
         return Edit(deleteBackward: physicalBefore.count - common, text: String(target.dropFirst(common)))
     }
-
-    /// Mark the span as physically present without typing (after the caller
-    /// typed `edit` itself); used when the first stream edit also retracts a mark.
-    public mutating func adopt(streamed span: String) { streamed = span }
 
     /// Word identity for agreement: case- and punctuation-insensitive.
     static func key(_ w: String) -> String {

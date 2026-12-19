@@ -36,7 +36,7 @@ private final class FakeRecorder: AudioSource {
         try #require(Self.fixture)
     }
 
-    /// Three fixture clips separated by 2 s of silence (> 1 s minPause), so a
+    /// Three fixture clips separated by 2 s of silence (> the 0.8 s minPause), so a
     /// session must cut at least once per clip.
     private static func loadFixture() throws -> [Float] {
         let silence = [Float](repeating: 0, count: 32_000)

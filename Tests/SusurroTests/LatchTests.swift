@@ -32,17 +32,12 @@ import Testing
     @Test func deliveredWhenReadBackMatches() {
         let rb = LatchReadBack(contextBefore: "Hello", inserted: " world.")
         #expect(LatchDelivery.verify(sent: " world.", readBack: rb) == .delivered)
-        #expect(LatchDelivery.actions(for: .delivered, sent: " world.", pin: pin).isEmpty)
     }
 
-    @Test func mismatchCopiesPillsAndEndsLatch() {
+    @Test func mismatchIsReadBackMismatch() {
         let rb = LatchReadBack(contextBefore: "", inserted: " wor")
         let outcome = LatchDelivery.verify(sent: " world.", readBack: rb)
         #expect(outcome == .failed(.readBackMismatch))
-        let actions = LatchDelivery.actions(for: outcome, sent: " world.", pin: pin)
-        #expect(actions.first == .copyToClipboard(" world."))
-        #expect(actions.last == .endLatch)
-        #expect(actions.count == 3)
     }
 
     @Test func targetGoneAndUnavailable() {
@@ -51,12 +46,6 @@ import Testing
         #expect(LatchDelivery.pillText(.targetGone, pin: pin) == "Latch ended: Obsidian closed the note — text copied")
         var emacs = pin; emacs.method = .emacsServer; emacs.appName = "Emacs"; emacs.documentNoun = "buffer"
         #expect(LatchDelivery.pillText(.targetGone, pin: emacs) == "Latch ended: Emacs closed the buffer — text copied")
-    }
-
-    @Test func emptyChunkFailureStillEndsLatchWithoutClipboard() {
-        let actions = LatchDelivery.actions(for: .failed(.bridgeUnavailable), sent: "", pin: pin)
-        #expect(!actions.contains { if case .copyToClipboard = $0 { return true } else { return false } })
-        #expect(actions.last == .endLatch)
     }
 }
 
