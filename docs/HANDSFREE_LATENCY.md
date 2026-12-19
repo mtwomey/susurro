@@ -1,6 +1,6 @@
 # Hands-free latency: chunk length and pause vs accuracy (BEA-941)
 
-Status: MEASURED (48 cells, 3 engines). No defaults have changed: the board picks on BEA-941.
+Status: MEASURED (48 cells, 3 engines; Parakeet re-run after a parser fix). No defaults have changed: the board picks on BEA-941.
 
 ## Question
 
@@ -52,28 +52,10 @@ words per cell, so 1 word is about 0.2 WER points; differences under about 1.5 p
 latency is the realistic case: the board's real use averages 4.7 s chunks, and almost none hit the cap.
 "say" latency is continuous talking with no pauses.
 
-### parakeet
-
-| maxSeg s | minPause s | cap-cut window | WER % | fmt err % | join fmt err % | mid-word cuts | number splits | voice: word→text mean / p95 s | say: word→text mean / p95 s | chunks/min (voice) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 10 | 1.0 | 2nd half (today) | 7.19 | 7.24 | 5.4 | 0/13 | 0 | 4.1 / 7.85 | 5.63 / 7.53 | 10.9 |
-| 10 | 1.0 | last 1.5 s | 6.1 | 7.92 | 9.4 | 1/11 | 1 | 3.71 / 6.32 | 4.78 / 5.95 | 10.9 |
-| 10 | 0.8 | 2nd half (today) | 6.1 | 7.21 | 5.0 | 0/11 | 0 | 3.2 / 5.45 | 5.63 / 7.53 | 11.9 |
-| 10 | 0.6 | 2nd half (today) | 7.63 | 7.26 | 4.7 | 0/11 | 0 | 2.71 / 6.06 | 5.63 / 7.54 | 13.9 |
-| 8 | 1.0 | 2nd half (today) | 7.19 | 6.79 | 8.5 | 0/18 | 0 | 3.67 / 6.12 | 4.78 / 6.11 | 12.9 |
-| 8 | 1.0 | last 1.5 s | 6.54 | 6.8 | 10.5 | 3/14 | 1 | 3.33 / 4.69 | 4.09 / 4.93 | 11.9 |
-| 8 | 0.8 | 2nd half (today) | 7.63 | 6.79 | 8.2 | 0/17 | 0 | 3.12 / 5.81 | 4.78 / 6.12 | 13.9 |
-| 8 | 0.6 | 2nd half (today) | 7.63 | 7.03 | 7.5 | 0/16 | 0 | 2.69 / 6.27 | 4.78 / 6.12 | 15.9 |
-| 6 | 1.0 | 2nd half (today) | 7.19 | 7.69 | 10.9 | 0/23 | 1 | 3.23 / 4.36 | 3.48 / 4.35 | 14.9 |
-| 6 | 1.0 | last 1.5 s | 7.41 | 8.6 | 5.9 | 3/22 | 1 | 3.03 / 4.13 | 3.18 / 3.92 | 13.9 |
-| 6 | 0.8 | 2nd half (today) | 7.63 | 7.69 | 10.9 | 0/20 | 1 | 2.84 / 4.31 | 3.48 / 4.33 | 14.9 |
-| 6 | 0.6 | 2nd half (today) | 7.63 | 7.71 | 10.5 | 0/19 | 1 | 2.44 / 4.26 | 3.48 / 4.34 | 15.9 |
-| 4 | 1.0 | 2nd half (today) | 6.54 | 7.88 | 12.0 | 3/45 | 2 | 2.38 / 3.2 | 2.55 / 3.19 | 18.8 |
-| 4 | 1.0 | last 1.5 s | 7.84 | 8.2 | 14.7 | 7/43 | 3 | 2.35 / 3.2 | 2.42 / 2.85 | 17.8 |
-| 4 | 0.8 | 2nd half (today) | 7.41 | 7.21 | 10.3 | 3/43 | 1 | 2.34 / 3.34 | 2.55 / 3.18 | 18.8 |
-| 4 | 0.6 | 2nd half (today) | 6.75 | 7.42 | 11.1 | 2/41 | 0 | 2.08 / 3.01 | 2.55 / 3.18 | 21.8 |
-
-Live preview (parakeet, today's chunking): transcription runs at 0.010 s per audio second (96x realtime). A provisional pass every 1.5 s re-transcribes 2.4x the audio, about 2% of one core-equivalent of the engine while speaking (commit pass excluded).
+The Parakeet rows were re-run on 2026-12-18. The first run lost the voice1 session: a CoreML (E5RT)
+warning printed to stdout with no newline was glued onto its JSON line, and the parser skipped that
+line. The parser now takes each line from its first `{"`, and a cell counts only when every session
+produced output. The Whisper and Cohere rows were unaffected (5/5 sessions each).
 
 ### whisper
 
@@ -121,6 +103,29 @@ Live preview (whisper, today's chunking): transcription runs at 0.039 s per audi
 
 Live preview (cohere, today's chunking): transcription runs at 0.033 s per audio second (30x realtime). A provisional pass every 1.5 s re-transcribes 2.3x the audio, about 8% of one core-equivalent of the engine while speaking (commit pass excluded).
 
+### parakeet
+
+| maxSeg s | minPause s | cap-cut window | WER % | fmt err % | join fmt err % | mid-word cuts | number splits | voice: word→text mean / p95 s | say: word→text mean / p95 s | chunks/min (voice) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 10 | 1.0 | 2nd half (today) | 8.57 | 5.74 | 3.7 | 0/16 | 0 | 4.18 / 7.05 | 5.64 / 7.56 | 11.0 |
+| 10 | 1.0 | last 1.5 s | 6.89 | 6.43 | 8.2 | 2/14 | 1 | 3.61 / 5.76 | 4.78 / 5.95 | 11.0 |
+| 10 | 0.8 | 2nd half (today) | 8.07 | 5.73 | 3.6 | 0/11 | 0 | 3.3 / 5.37 | 5.63 / 7.53 | 11.5 |
+| 10 | 0.6 | 2nd half (today) | 8.4 | 5.77 | 3.3 | 0/11 | 0 | 2.86 / 4.66 | 5.64 / 7.53 | 12.9 |
+| 8 | 1.0 | 2nd half (today) | 9.08 | 5.4 | 6.2 | 0/21 | 0 | 3.79 / 5.86 | 4.78 / 6.09 | 11.9 |
+| 8 | 1.0 | last 1.5 s | 8.07 | 5.4 | 7.3 | 3/17 | 1 | 3.5 / 4.85 | 4.1 / 4.93 | 11.5 |
+| 8 | 0.8 | 2nd half (today) | 9.75 | 5.41 | 6.0 | 0/18 | 0 | 3.27 / 5.81 | 4.78 / 6.1 | 12.9 |
+| 8 | 0.6 | 2nd half (today) | 8.4 | 5.59 | 5.7 | 0/16 | 0 | 2.84 / 4.55 | 4.78 / 6.09 | 13.9 |
+| 6 | 1.0 | 2nd half (today) | 9.08 | 6.1 | 8.8 | 0/31 | 1 | 3.41 / 4.56 | 3.48 / 4.34 | 14.9 |
+| 6 | 1.0 | last 1.5 s | 8.91 | 7.34 | 5.7 | 3/30 | 2 | 3.05 / 3.92 | 3.19 / 3.92 | 13.9 |
+| 6 | 0.8 | 2nd half (today) | 9.75 | 6.11 | 8.9 | 0/25 | 1 | 2.95 / 4.5 | 3.48 / 4.34 | 14.9 |
+| 6 | 0.6 | 2nd half (today) | 8.91 | 6.13 | 8.8 | 0/23 | 1 | 2.62 / 4.53 | 3.49 / 4.34 | 15.4 |
+| 4 | 1.0 | 2nd half (today) | 8.4 | 6.78 | 11.2 | 4/60 | 2 | 2.43 / 3.14 | 2.55 / 3.19 | 19.4 |
+| 4 | 1.0 | last 1.5 s | 8.91 | 6.99 | 13.9 | 10/57 | 3 | 2.33 / 3.08 | 2.42 / 2.85 | 18.9 |
+| 4 | 0.8 | 2nd half (today) | 9.08 | 6.09 | 10.2 | 4/56 | 1 | 2.34 / 3.15 | 2.56 / 3.18 | 18.9 |
+| 4 | 0.6 | 2nd half (today) | 8.57 | 6.42 | 10.7 | 2/52 | 0 | 2.17 / 3.01 | 2.55 / 3.18 | 20.9 |
+
+Live preview (parakeet, today's chunking): transcription runs at 0.012 s per audio second (86x realtime). A provisional pass every 1.5 s re-transcribes 2.3x the audio, about 3% of one core-equivalent of the engine while speaking (commit pass excluded).
+
 
 Live preview: re-transcribing the growing chunk every 1.5 s costs about 2.4x the audio in extra
 transcription. At 26-96x realtime, that is a few percent of engine load while speaking. It is feasible
@@ -146,7 +151,7 @@ committed text stays exactly as today. Estimated build effort: 1-2 days.
 ## Recommendation
 
 The same default for all three engines: keep maxSegment at 10 s and lower minPause from 1.0 s to
-0.8 s. Expected result: text about 0.5-0.9 s sooner per word (Parakeet 4.1 to 3.2 s, Whisper 4.5 to
+0.8 s. Expected result: text about 0.5-0.9 s sooner per word (Parakeet 4.2 to 3.3 s, Whisper 4.5 to
 3.6 s, Cohere 4.4 to 3.6 s mean on the voice sessions), with no measured accuracy cost. If the board
 wants text sooner still, a live preview is the better lever than shorter chunks: it shows words
 within about 1.5 s without touching the committed text.
