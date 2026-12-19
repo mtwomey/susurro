@@ -148,6 +148,26 @@ committed text stays exactly as today. Estimated build effort: 1-2 days.
 - whisper.cpp aborts in `exit()` after `susurro-cli --handsfree` (rc 134, also on main). This affects
   the CLI only and all output is written; the sweep tolerates it.
 
+## Cross-engine caveat: this corpus does not rank the engines
+
+The WER column compares settings within one engine. Don't read it across engines. An error
+breakdown for the voice sessions (10 s cap, 1.0 s pause, 272 reference words) shows this:
+
+| engine | edits | number style (e.g. "1,250" vs "one thousand two hundred and fifty", "11:00" vs "11") | v08 spoken retake not in the reference | real word errors | case/punct errors on matched words |
+|---|---|---|---|---|---|
+| Parakeet | 39 | 19 | ~19 | 1 ("point" inserted) | 2 |
+| Cohere | 43 | 24 | ~18 | 1 ("a" inserted) | 4 |
+| Whisper | 36 | 16 | ~16 | 4 (2:47 lost twice, Dagster to DAGSTR twice) | 6 |
+
+On the `say` passages all three engines make 12 edits, 9 of them number style. The clips are short,
+scripted, clean read sentences that Parakeet and Cohere both transcribe essentially perfectly. The
+remaining "WER" is number-formatting convention plus a reference gap. That is fine for asking "does
+chunking hurt this engine" (same audio, same conventions). It can't show what makes one engine feel
+better in real use: spontaneous speech, hesitations and restarts, rarer vocabulary, a noisy room,
+long run-on sentences. Comparing engines needs unscripted recordings scored by a human, or a
+corrected reference. Separately, Cohere left "one thousand two hundred and fifty" spelled out where
+the reference has 1,250. That is a CohereNumberRules gap (BEA-939 scope).
+
 ## Recommendation
 
 The same default for all three engines: keep maxSegment at 10 s and lower minPause from 1.0 s to
