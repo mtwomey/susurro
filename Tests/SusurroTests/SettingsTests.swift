@@ -29,6 +29,14 @@ import Testing
         #expect(!s.devFeedHook)
         #expect(s.pttKeyID == nil)
         #expect(s.modeKeyID == nil)
+        #expect(s.pauseSonosRoom == nil)
+    }
+
+    @Test func testBlankSonosRoomIsOff() {
+        defaults.set("  ", forKey: "pauseSonosRoom")
+        #expect(Settings(defaults: defaults).pauseSonosRoom == nil)
+        defaults.set(" Office ", forKey: "pauseSonosRoom")
+        #expect(Settings(defaults: defaults).pauseSonosRoom == "Office")
     }
 
     /// Values written by the old ad-hoc accessors are read back, and the

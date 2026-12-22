@@ -11,6 +11,7 @@ import os
 /// - `engine`: model load/download, transcription failures, AI cleanup
 /// - `handsfree`: hands-free session, chunks and joins
 /// - `textHandling`: pre-insert stage, rules, insertion notes
+/// - `sonos`: pausing a Sonos room while recording (hidden setting)
 ///
 /// Privacy: field text and transcripts are never logged at default level.
 /// `event(_:)` marks its message public, so only pass strings that carry
@@ -22,6 +23,7 @@ public enum Log {
     public static let engine = Logger(subsystem: subsystem, category: "engine")
     public static let handsfree = Logger(subsystem: subsystem, category: "handsfree")
     public static let textHandling = Logger(subsystem: subsystem, category: "textHandling")
+    public static let sonos = Logger(subsystem: subsystem, category: "sonos")
 
     /// Debug-only, private transcript trace (redacted unless private data
     /// logging is enabled on the machine).

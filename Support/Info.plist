@@ -22,6 +22,17 @@
 	<string>15.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_sonos._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Susurro can pause a Sonos speaker on your network while you dictate. This is only used if you turned that on.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Susurro records your voice while you hold the push-to-talk key so it can transcribe what you say.</string>
 </dict>

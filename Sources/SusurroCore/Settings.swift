@@ -24,6 +24,8 @@ public struct Settings: @unchecked Sendable {
         public static let cohereLanguage = "cohereLanguage"
         /// Cohere transcript mode: "clean" (default when unset) or "verbatim".
         public static let cohereTranscriptMode = "cohereTranscriptMode"
+        /// Hidden (BEA-948): Sonos room to pause while recording. Unset = off.
+        public static let pauseSonosRoom = "pauseSonosRoom"
     }
 
     public let defaults: UserDefaults
@@ -90,6 +92,13 @@ public struct Settings: @unchecked Sendable {
 
     public var cohereOptions: CohereOptions {
         CohereOptions(language: cohereLanguage, mode: cohereTranscriptMode)
+    }
+
+    /// Sonos room to pause while recording, nil (off) when unset or blank.
+    public var pauseSonosRoom: String? {
+        guard let name = defaults.string(forKey: Key.pauseSonosRoom)?.trimmingCharacters(in: .whitespaces),
+              !name.isEmpty else { return nil }
+        return name
     }
 
     /// Saved mode key id (cycles push-to-talk → hands-free → latch), nil when never chosen.
