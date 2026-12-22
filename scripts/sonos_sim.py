@@ -8,6 +8,7 @@ prints every request with a timestamp. Ctrl-C stops it.
 """
 import html
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -61,6 +62,8 @@ class Speaker(BaseHTTPRequestHandler):
         pass
 
 
+signal.signal(signal.SIGINT, signal.default_int_handler)
+signal.signal(signal.SIGTERM, signal.default_int_handler)
 advert = subprocess.Popen(["dns-sd", "-R", f"SIM@{ROOM}", "_sonos._tcp", "local", str(PORT), f"location={LOCATION}"],
                           stdout=subprocess.DEVNULL)
 print(f"simulating {ROOM!r} on port {PORT}", flush=True)

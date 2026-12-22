@@ -98,6 +98,30 @@ SUSURRO_DEV_SEED_LEGACY_MODEL=1 ./build/Susurro.app/Contents/MacOS/Susurro
   "fresh user account install" line is the one that catches packaging bugs
   (0.1.0 shipped broken because it was skipped).
 
+## Hidden setting: pause Sonos while recording
+
+Off unless a room is named; not in the menu or Help. While off, no discovery,
+no network request and no Local Network prompt.
+
+```bash
+defaults write com.mtwomey.susurro pauseSonosRoom "Office"   # on (then relaunch)
+defaults delete com.mtwomey.susurro pauseSonosRoom           # off, from the next recording
+```
+
+- The room's whole group pauses when recording starts (push-to-talk, hands-free
+  or latch) and resumes about 1 s after it ends, only if Susurro paused it.
+  Code: `SonosPauser` (when), `SonosClient` (how).
+- macOS asks for Local Network access once, at the first launch with the
+  setting on. If denied, dictation is unaffected and the music just plays on.
+  Change it in System Settings > Privacy & Security > Local Network.
+- Log: `log stream --predicate 'subsystem == "com.mtwomey.susurro" AND category == "sonos"'`.
+  Presses under 0.5 s are logged as `short press`.
+- Known limit: a crash or `pkill` (which `make run` and `make install` use)
+  while recording leaves the music paused. A normal quit resumes it.
+- Test without real speakers: run `scripts/sonos_sim.py "Sim Room"`, then the
+  app binary with `-pauseSonosRoom "Sim Room"` (a launch argument, so no
+  defaults are changed).
+
 ## Debugging
 
 - Terminal launch shows live logs: `./build/Susurro.app/Contents/MacOS/Susurro`

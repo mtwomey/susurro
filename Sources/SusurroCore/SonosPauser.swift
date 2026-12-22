@@ -85,7 +85,10 @@ public final class SonosPauser: @unchecked Sendable {
             guard !working, !recording else { return }
             working = true
             Task.detached(priority: .utility) { [self] in
-                _ = await findCoordinator(room: name)
+                // The first Bonjour answers after launch can take several seconds.
+                for _ in 1...3 where locked({ !recording }) {
+                    if await findCoordinator(room: name) != nil { break }
+                }
                 await work()
             }
         }
