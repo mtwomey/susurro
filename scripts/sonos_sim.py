@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulated Sonos speaker for testing `pauseSonosRoom` without real speakers.
+"""Simulated Sonos speaker for testing Pause Sonos without real speakers.
 
     scripts/sonos_sim.py [room] [port]      (default: "Sim Room" 14000)
 

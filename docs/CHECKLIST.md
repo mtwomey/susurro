@@ -85,6 +85,21 @@ abandoned (it silently did nothing in Electron apps, browsers, and Terminal).
 - [ ] Password field — unaffected; typing still blocked/copied as before,
       and the memory is cleared rather than recording secure-field content
 
+## While Dictating (both off by default)
+
+- [ ] Fresh settings: both boxes unticked, no Sonos Room line, no Local Network prompt
+- [ ] Mute This Mac: sound stops while dictating, comes back about 1 s after; volume unchanged
+- [ ] Already muted before dictating — still muted afterwards
+- [ ] First tick of Pause Sonos: macOS asks for local network access; after Allow the rooms appear
+- [ ] One room: picked by itself. Several: "Choose a Sonos room" until one is picked
+- [ ] Music pauses and resumes in push-to-talk, hands-free and latch; paused music is not started
+- [ ] Untick Pause Sonos, tick it again — same room
+- [ ] Untick each box during a hands-free dictation — sound and music still come back
+- [ ] Speaker unplugged, or Local Network off for Susurro: "… not found" and "Check Local
+      Network Access…" (opens the right settings pane); dictation works as usual
+- [ ] On a call (each call app you use): not muted while you are unmuted in the call. Then mute
+      yourself in the call and dictate: note whether the call goes silent (known gap)
+
 ## Fresh-machine install (before sharing)
 
 - [ ] New user account: install per README, reach working dictation without terminal

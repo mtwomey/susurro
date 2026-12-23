@@ -597,6 +597,7 @@ the key strings are the persisted names and never change.
 | AI cleanup | UserDefaults `llmCleanupEnabled` (default false) |
 | Clipboard copy | UserDefaults `copyToClipboard` (default false; secure-input auto-copy is unconditional) |
 | Smart Spacing (text-handling master toggle) | UserDefaults `smartSpacingEnabled` (default false) |
+| While Dictating menu: Mute This Mac, Pause Sonos, room | UserDefaults `muteMacWhileDictating`, `pauseSonosWhileDictating`, `pauseSonosRoom` (all off/unset by default; see DEVELOPMENT.md) |
 | Latch key | UserDefaults `latchKeyID` (default rightCommand; `LatchKeyResolver` never lets it equal the PTT key) |
 | Text-handling coverage log | `TextHandlingLog` file (rotated; no field text) |
 | Dev hooks | UserDefaults `DevFeedHook` (default false; no UI) |

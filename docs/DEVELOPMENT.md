@@ -98,40 +98,58 @@ SUSURRO_DEV_SEED_LEGACY_MODEL=1 ./build/Susurro.app/Contents/MacOS/Susurro
   "fresh user account install" line is the one that catches packaging bugs
   (0.1.0 shipped broken because it was skipped).
 
-## Hidden setting: pause Sonos while recording
+## The "While Dictating" menu
 
-Off unless a room is named; not in the menu or Help. While off, no discovery,
-no network request and no Local Network prompt.
+Two independent checkboxes, both off by default. `WhileDictatingMenu` holds the
+menu's state and speaker search; `StatusMenuController` only draws it. Timing
+of both features is shared in `QuietWhileRecording`. Unticking a box while
+recording still restores what was muted or paused.
+
+| Defaults key | Meaning |
+|---|---|
+| `muteMacWhileDictating` (bool) | Mute This Mac |
+| `pauseSonosWhileDictating` (bool) | Pause Sonos. Unset: on if a room is set |
+| `pauseSonosRoom` (string) | The room. Kept when Pause Sonos is unticked |
+
+Settings made with the Terminal commands of the test versions show up as
+ticked. The commands still work, from the next recording:
 
 ```bash
-defaults write com.mtwomey.susurro pauseSonosRoom "Office"   # on (then relaunch)
-defaults delete com.mtwomey.susurro pauseSonosRoom           # off, from the next recording
+defaults write com.mtwomey.susurro muteMacWhileDictating -bool true
+defaults write com.mtwomey.susurro pauseSonosRoom "Office"
+defaults write com.mtwomey.susurro pauseSonosWhileDictating -bool true  # only needed if the box was unticked before
 ```
 
+### Pause Sonos
+
+- While off: no discovery, no network request, no Local Network prompt. While
+  on, speakers are searched for at launch, when the box is ticked, on Look
+  Again, when the submenu opens (unless rooms were found in the last 30 s) and
+  when a recording starts. Nothing polls while idle.
+- One room found: picked automatically. Several: nothing pauses until the user
+  picks one.
 - The room's whole group pauses when recording starts (push-to-talk, hands-free
   or latch) and resumes about 1 s after it ends, only if Susurro paused it.
-  Code: `SonosPauser`, `SonosClient`; timing shared in `QuietWhileRecording`.
-- macOS asks for Local Network access once, at the first launch with the
-  setting on. If denied, dictation is unaffected and the music just plays on.
-  Change it in System Settings > Privacy & Security > Local Network.
+  Code: `SonosPauser`, `SonosClient`.
+- Local network access: macOS has no way to ask whether it was granted. A
+  refused search should report `PolicyDenied`, but so should one whose prompt
+  is still open (not reproduced here), and a refusal can also look like an empty result. So the menu
+  shows "not found" plus "Check Local Network Access…" in every such case.
+  After ticking, it keeps trying for up to 60 s while the search is refused, so
+  clicking Allow is enough.
 - Log: `log stream --predicate 'subsystem == "com.mtwomey.susurro" AND category == "sonos"'`.
   Presses under 0.5 s are logged as `short press`.
 - Known limit: a crash or `pkill` (which `make run` and `make install` use)
   while recording leaves the music paused. A normal quit resumes it.
-- Test without real speakers: run `scripts/sonos_sim.py "Sim Room"`, then the
-  app binary with `-pauseSonosRoom "Sim Room"` (a launch argument, so no
-  defaults are changed).
+- Test without real speakers: run `scripts/sonos_sim.py "Sim Room"` (add a port
+  such as 14001 for a second room), then the app binary with
+  `-DevSonosSimOnly YES -pauseSonosRoom "Sim Room" -pauseSonosWhileDictating YES`.
+  `DevSonosSimOnly` ignores real speakers. Launch arguments change no defaults,
+  but clicks in the menu do, and an installed copy shares them.
 
-## Hidden setting: mute this Mac while recording
+### Mute This Mac
 
-Off by default; not in the menu or Help. Independent of the Sonos setting.
-While off, no audio device is touched (except to undo a mute left by a crash).
-
-```bash
-defaults write com.mtwomey.susurro muteMacWhileDictating -bool true   # on, from the next recording
-defaults delete com.mtwomey.susurro muteMacWhileDictating             # off, from the next recording
-```
-
+- While off, no audio device is touched (except to undo a mute left by a crash).
 - Mutes the default output when recording starts and unmutes it about 1 s after
   it ends. The volume level is not touched, except on outputs without a mute
   control: those go to volume 0 and back. Outputs with neither are left alone.
@@ -149,9 +167,6 @@ defaults delete com.mtwomey.susurro muteMacWhileDictating             # off, fro
   app that closes the microphone while you are muted in the call is not seen,
   so the call would be silenced.
 - Log: `log stream --predicate 'subsystem == "com.mtwomey.susurro" AND category == "macAudio"'`.
-
-Later menu design (agreed, not built): one submenu "While Dictating" with
-separate checkboxes "Pause Sonos (room)" and "Mute This Mac", both off by default.
 
 ## Debugging
 
