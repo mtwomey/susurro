@@ -18,7 +18,8 @@ public protocol OutputDevices: Sendable {
     /// The volumes that can be set, by channel; empty when there are none.
     func volumes(_ uid: String) -> [UInt32: Float]
     func setVolumes(_ uid: String, _ volumes: [UInt32: Float]) -> Bool
-    func otherAppUsesMicrophone() -> Bool
+    /// Another app with the microphone running (a call), nil when there is none.
+    func otherMicrophoneUser() -> String?
     /// Call `handler` whenever a device appears or disappears, from now on.
     func onDevicesChanged(_ handler: @escaping @Sendable () -> Void)
 }
@@ -62,8 +63,10 @@ public final class MacMuter: QuietWhileRecording, @unchecked Sendable {
     }
 
     /// Undo a mute left behind by a crash, also when the setting is now off.
+    /// When it is on, also make the slow first audio queries now, so the first
+    /// dictation is muted as quickly as the rest.
     public override func prepare() {
-        if !marker.isEmpty { requestChores() }
+        if isOn() || !marker.isEmpty { requestChores() }
     }
 
     override func willStart() -> Bool { isOn() }
@@ -90,14 +93,17 @@ public final class MacMuter: QuietWhileRecording, @unchecked Sendable {
         restore(held.uid, held.change)
     }
 
-    override func chores() async { restoreLeftovers() }
+    override func chores() async {
+        restoreLeftovers()
+        if isOn(), let uid = output.defaultOutput() { _ = (output.isMuted(uid), output.otherMicrophoneUser()) }
+    }
 
     /// At the start and every `recheckInterval` while recording.
     private func check() {
         guard !onCall else { return }
-        if output.otherAppUsesMicrophone() {
+        if let app = output.otherMicrophoneUser() {
             onCall = true
-            Log.macAudio.event("another app is using the microphone; not muting")
+            Log.macAudio.event("\(app) is using the microphone; not muting")
             if let held = locked({ held }) { restore(held.uid, held.change) }
             return
         }

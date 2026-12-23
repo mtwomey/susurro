@@ -18,6 +18,13 @@ public struct SystemOutputDevices: OutputDevices {
         return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr ? value : nil
     }
 
+    private static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = address(selector), text: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &text) == noErr else { return nil }
+        return text?.takeRetainedValue() as String?
+    }
+
     private static func write<T: BitwiseCopyable>(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress, _ value: T) -> Bool {
         var address = address, value = value
         return AudioObjectSetPropertyData(object, &address, 0, nil, UInt32(MemoryLayout<T>.size), &value) == noErr
@@ -41,11 +48,7 @@ public struct SystemOutputDevices: OutputDevices {
     public func defaultOutput() -> String? {
         guard let id = Self.read(Self.system, Self.address(kAudioHardwarePropertyDefaultOutputDevice), AudioObjectID(0)),
               id != kAudioObjectUnknown else { return nil }
-        var address = Self.address(kAudioDevicePropertyDeviceUID)
-        var uid: Unmanaged<CFString>?
-        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &uid) == noErr else { return nil }
-        return uid?.takeRetainedValue() as String?
+        return Self.string(id, kAudioDevicePropertyDeviceUID)
     }
 
     public func isPresent(_ uid: String) -> Bool { Self.device(uid) != nil }
@@ -78,12 +81,17 @@ public struct SystemOutputDevices: OutputDevices {
         return volumes.reduce(true) { ok, one in Self.write(id, Self.volume(one.key), one.value) && ok }
     }
 
-    /// Whether any other process has microphone input running.
-    public func otherAppUsesMicrophone() -> Bool {
-        !Self.microphoneUsers().isEmpty
+    /// Siri's "Hey Siri" listener holds the microphone all the time.
+    static let alwaysListening: Set<String> = ["com.apple.CoreSpeech"]
+
+    /// Another process with microphone input running, nil when there is none.
+    /// Anything unknown counts: not muting is the safe mistake.
+    public func otherMicrophoneUser() -> String? {
+        Self.microphoneUsers().first { !Self.alwaysListening.contains($0) }
     }
 
-    static func microphoneUsers() -> [pid_t] {
+    /// Bundle IDs (or pids) of all other processes with input running.
+    static func microphoneUsers() -> [String] {
         var address = address(kAudioHardwarePropertyProcessObjectList), size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
         var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
@@ -91,7 +99,8 @@ public struct SystemOutputDevices: OutputDevices {
         return objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).compactMap { object in
             guard read(object, Self.address(kAudioProcessPropertyIsRunningInput), UInt32(0)) == 1,
                   let pid = read(object, Self.address(kAudioProcessPropertyPID), pid_t(0)), pid != getpid() else { return nil }
-            return pid
+            let name = string(object, kAudioProcessPropertyBundleID) ?? ""
+            return name.isEmpty ? "pid \(pid)" : name
         }
     }
 

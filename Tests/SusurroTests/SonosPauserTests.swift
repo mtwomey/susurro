@@ -4,7 +4,7 @@ import Testing
 @testable import SusurroCore
 
 /// In-memory speakers: records every request, with controllable replies.
-private final class FakeSpeakers: SonosSpeakers, @unchecked Sendable {
+final class FakeSpeakers: SonosSpeakers, @unchecked Sendable {
     private let lock = NSLock()
     private var _log: [String] = []
     private var _groups = [SonosGroup(coordinator: "a:1400", rooms: ["Den"])]

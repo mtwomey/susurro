@@ -50,7 +50,7 @@ private final class FakeOutput: OutputDevices, @unchecked Sendable {
             return true
         }
     }
-    func otherAppUsesMicrophone() -> Bool { touch { _call } }
+    func otherMicrophoneUser() -> String? { touch { _call ? "call.app" : nil } }
     func onDevicesChanged(_ handler: @escaping @Sendable () -> Void) { touch { handlers.append(handler) } }
 }
 
@@ -294,5 +294,23 @@ private final class FakeOutput: OutputDevices, @unchecked Sendable {
         output.call = false
         await wait(0.1)
         #expect(output.log == ["mute speakers", "unmute speakers"])
+    }
+
+    /// Each setting works without the other, and both together.
+    @Test(arguments: [(true, false), (false, true), (true, true)])
+    func settingsAreIndependent(mac: Bool, sonos: Bool) async {
+        let speakers = FakeSpeakers()
+        let both: [QuietWhileRecording] = [
+            makeMuter(on: mac, delay: 0.05),
+            SonosPauser(room: { sonos ? "Den" : nil }, speakers: speakers, resumeDelay: 0.05),
+        ]
+        both.forEach { $0.prepare() }
+        both.forEach { $0.recordingStarted() }
+        await until("quiet") { output.log.count == (mac ? 1 : 0) && speakers.commands.count == (sonos ? 1 : 0) }
+        both.forEach { $0.recordingEnded() }
+        await until("restored") { output.log.count == (mac ? 2 : 0) && speakers.commands.count == (sonos ? 2 : 0) }
+        both.forEach { $0.finishBeforeQuit() }
+        if !mac { #expect(output.touches == 0) }
+        if !sonos { #expect(speakers.log.isEmpty) }
     }
 }

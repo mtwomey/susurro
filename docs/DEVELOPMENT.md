@@ -110,7 +110,7 @@ defaults delete com.mtwomey.susurro pauseSonosRoom           # off, from the nex
 
 - The room's whole group pauses when recording starts (push-to-talk, hands-free
   or latch) and resumes about 1 s after it ends, only if Susurro paused it.
-  Code: `SonosPauser` (when), `SonosClient` (how).
+  Code: `SonosPauser`, `SonosClient`; timing shared in `QuietWhileRecording`.
 - macOS asks for Local Network access once, at the first launch with the
   setting on. If denied, dictation is unaffected and the music just plays on.
   Change it in System Settings > Privacy & Security > Local Network.
@@ -121,6 +121,37 @@ defaults delete com.mtwomey.susurro pauseSonosRoom           # off, from the nex
 - Test without real speakers: run `scripts/sonos_sim.py "Sim Room"`, then the
   app binary with `-pauseSonosRoom "Sim Room"` (a launch argument, so no
   defaults are changed).
+
+## Hidden setting: mute this Mac while recording
+
+Off by default; not in the menu or Help. Independent of the Sonos setting.
+While off, no audio device is touched (except to undo a mute left by a crash).
+
+```bash
+defaults write com.mtwomey.susurro muteMacWhileDictating -bool true   # on, from the next recording
+defaults delete com.mtwomey.susurro muteMacWhileDictating             # off, from the next recording
+```
+
+- Mutes the default output when recording starts and unmutes it about 1 s after
+  it ends. The volume level is not touched, except on outputs without a mute
+  control: those go to volume 0 and back. Outputs with neither are left alone.
+  Code: `MacMuter`, `SystemOutputDevices`; timing in `QuietWhileRecording`.
+- Already muted: stays muted. Unmuted by the user while recording: stays unmuted.
+- Output switched while recording: the old one is unmuted, the new one muted.
+  An output that disappears while muted is unmuted when it returns.
+- Before muting, the change is noted in the defaults (`muteMacRestore`). After a
+  crash or `pkill` the Mac stays muted until Susurro is launched again, or the
+  user unmutes it.
+- Calls: nothing is muted while another process has microphone input running,
+  and a call that starts mid-recording unmutes within about 0.5 s. Siri's
+  always-on listener (`com.apple.CoreSpeech`) is ignored. Known limits: any
+  other always-on microphone app prevents muting (the log names it), and a call
+  app that closes the microphone while you are muted in the call is not seen,
+  so the call would be silenced.
+- Log: `log stream --predicate 'subsystem == "com.mtwomey.susurro" AND category == "macAudio"'`.
+
+Later menu design (agreed, not built): one submenu "While Dictating" with
+separate checkboxes "Pause Sonos (room)" and "Mute This Mac", both off by default.
 
 ## Debugging
 
