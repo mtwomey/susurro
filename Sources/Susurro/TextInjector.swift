@@ -9,6 +9,14 @@ import SusurroCore
 enum TextInjector {
     private static let returnKeyCode: CGKeyCode = 36
 
+    /// Where keystrokes enter the event stream: after the session taps, so
+    /// they skip Susurro's own hotkey tap (`HotkeyMonitor`). That tap runs on
+    /// the main run loop, which typing blocks while it waits for the caret.
+    /// Posted any earlier, the keys sit at our own tap until typing stops
+    /// waiting, so no piece can ever be verified, and text landed on the wrong
+    /// line (BEA-951, GitHub #35).
+    private static let postLocation: CGEventTapLocation = .cgAnnotatedSessionEventTap
+
     /// Types `text` into the focused app. Returns `false` if any keystroke
     /// event couldn't be constructed/posted (e.g. no Accessibility/Input
     /// Monitoring permission) — callers that track "what did we just type"
@@ -20,8 +28,8 @@ enum TextInjector {
         // mid-chunk. Numbers only are logged, never text.
         let sink = AXCaretPieceSink(source: CGEventSource(stateID: .combinedSessionState))
         let report = PieceTyper.type(text, into: sink)
-        if report.restored > 0 || report.unresolved > 0 || report.blind > 0 {
-            Log.textHandling.event("typing pieces=\(report.pieces) verified=\(report.verified) restored=\(report.restored) unresolved=\(report.unresolved) blind=\(report.blind)")
+        if report.restored > 0 || report.unresolved > 0 || report.late > 0 || report.blind > 0 {
+            Log.textHandling.event("typing pieces=\(report.pieces) verified=\(report.verified) restored=\(report.restored) unresolved=\(report.unresolved) blind=\(report.blind) late=\(report.late)")
         }
         return report.ok
     }
@@ -62,6 +70,8 @@ enum TextInjector {
             guard let value = AXValueCreate(.cfRange, &range) else { return false }
             return AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, value) == .success
         }
+        func text(in range: Range<Int>) -> String? { field.flatMap { AXFieldText.string($0, in: range) } }
+        func length() -> Int? { field.flatMap { AXFieldText.length($0) } }
         func pause(_ microseconds: UInt32) { usleep(microseconds) }
     }
 
@@ -74,8 +84,8 @@ enum TextInjector {
         utf16.withUnsafeBufferPointer { buf in
             down.keyboardSetUnicodeString(stringLength: buf.count, unicodeString: buf.baseAddress)
         }
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        down.post(tap: postLocation)
+        up.post(tap: postLocation)
         if settle { usleep(2_000) } // small settle time between chunks
         return true
     }
@@ -90,8 +100,8 @@ enum TextInjector {
             guard let down = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: true),
                   let up = CGEvent(keyboardEventSource: source, virtualKey: 51, keyDown: false)
             else { return false }
-            down.post(tap: .cghidEventTap)
-            up.post(tap: .cghidEventTap)
+            down.post(tap: postLocation)
+            up.post(tap: postLocation)
             usleep(2_000)
         }
         return true
@@ -102,8 +112,8 @@ enum TextInjector {
         guard let down = CGEvent(keyboardEventSource: source, virtualKey: returnKeyCode, keyDown: true),
               let up = CGEvent(keyboardEventSource: source, virtualKey: returnKeyCode, keyDown: false)
         else { return false }
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        down.post(tap: postLocation)
+        up.post(tap: postLocation)
         if settle { usleep(2_000) }
         return true
     }
