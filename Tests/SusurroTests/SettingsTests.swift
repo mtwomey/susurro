@@ -30,6 +30,7 @@ import Testing
         #expect(s.pttKeyID == nil)
         #expect(s.modeKeyID == nil)
         #expect(s.pauseSonosRoom == nil)
+        #expect(!s.muteMacWhileDictating)
     }
 
     @Test func testBlankSonosRoomIsOff() {

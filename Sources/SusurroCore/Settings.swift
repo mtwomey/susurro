@@ -26,6 +26,8 @@ public struct Settings: @unchecked Sendable {
         public static let cohereTranscriptMode = "cohereTranscriptMode"
         /// Hidden (BEA-948): Sonos room to pause while recording. Unset = off.
         public static let pauseSonosRoom = "pauseSonosRoom"
+        /// Hidden (BEA-949): mute this Mac's output while recording. Unset = off.
+        public static let muteMacWhileDictating = "muteMacWhileDictating"
     }
 
     public let defaults: UserDefaults
@@ -100,6 +102,9 @@ public struct Settings: @unchecked Sendable {
               !name.isEmpty else { return nil }
         return name
     }
+
+    /// Mute this Mac's own sound output while recording. Default off.
+    public var muteMacWhileDictating: Bool { defaults.bool(forKey: Key.muteMacWhileDictating) }
 
     /// Saved mode key id (cycles push-to-talk → hands-free → latch), nil when never chosen.
     public var modeKeyID: String? {

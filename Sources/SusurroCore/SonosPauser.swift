@@ -35,28 +35,16 @@ public protocol SonosSpeakers: Sendable {
 /// Pauses one Sonos room (with its whole group) while Susurro records and
 /// resumes it shortly afterwards (BEA-948). Hidden setting, off unless
 /// `pauseSonosRoom` names a room; when off, nothing here touches the network.
-///
-/// `recordingStarted`/`recordingEnded` only note what is wanted and return.
-/// A single worker task compares that with what was done and sends one command
-/// at a time, so Play can never overtake Pause. Failures are only logged.
-public final class SonosPauser: @unchecked Sendable {
+/// Timing and ordering come from `QuietWhileRecording`.
+public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
     private let room: @Sendable () -> String?
     private let speakers: any SonosSpeakers
-    private let resumeDelay: TimeInterval
     /// Holds shorter than this are flagged in the log, to help decide whether
     /// a hold threshold is worth having.
     static let shortHold: TimeInterval = 0.5
 
-    // Guarded by `lock`.
-    private let lock = NSLock()
-    private var recording = false
-    private var checkedThisRecording = false
+    // Guarded by the lock.
     private var activeRoom = ""
-    private var pressedAt = 0.0
-    private var resumeAt = 0.0
-    private var working = false
-    private var sleeper: Task<Void, Never>?
-    private var idleWaiters: [DispatchSemaphore] = []
     private var pausesSent = 0
     private var pausesAtPress = 0
     /// The coordinator we paused, nil when we owe nobody a Play.
@@ -69,17 +57,12 @@ public final class SonosPauser: @unchecked Sendable {
                 resumeDelay: TimeInterval = 1.0) {
         self.room = room
         self.speakers = speakers
-        self.resumeDelay = resumeDelay
+        super.init(resumeDelay: resumeDelay)
     }
-
-    private static func now() -> Double { ProcessInfo.processInfo.systemUptime }
-    private func locked<T>(_ body: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return body() }
-
-    // MARK: - Events (any thread, never block)
 
     /// Find the room ahead of the first dictation, so its pause is quick and
     /// macOS asks for local network access at launch, not mid-sentence.
-    public func prepare() {
+    public override func prepare() {
         guard let name = room() else { return }
         locked {
             guard !working, !recording else { return }
@@ -94,93 +77,22 @@ public final class SonosPauser: @unchecked Sendable {
         }
     }
 
-    public func recordingStarted() {
-        guard let name = room() else { return }
-        locked {
-            recording = true
-            checkedThisRecording = false
-            activeRoom = name
-            pressedAt = Self.now()
-            pausesAtPress = pausesSent
-            kick()
+    override func willStart() -> Bool {
+        guard let name = room() else { return false }
+        activeRoom = name
+        pausesAtPress = pausesSent
+        return true
+    }
+    override func didEnd(held: TimeInterval) {
+        if held < Self.shortHold {
+            Log.sonos.event("short press \(Int(held * 1000)) ms, pause sent before release=\(pausesSent > pausesAtPress)")
         }
     }
-
-    /// Safe to call more than once, and when nothing was started.
-    public func recordingEnded() {
-        locked {
-            guard recording else { return }
-            recording = false
-            let held = Self.now() - pressedAt
-            resumeAt = Self.now() + resumeDelay
-            if held < Self.shortHold {
-                Log.sonos.event("short press \(Int(held * 1000)) ms, pause sent before release=\(pausesSent > pausesAtPress)")
-            }
-            kick()
-        }
-    }
-
-    /// App is quitting: resume now if we owe it. Blocks at most `timeout`, and
-    /// not at all when there is nothing to finish.
-    public func finishBeforeQuit(timeout: TimeInterval = 2) {
-        let done = DispatchSemaphore(value: 0)
-        let wait: Bool = locked {
-            recording = false
-            resumeAt = 0
-            // Working without a debt is a lookup or a pause not yet sent.
-            // The pause is dropped once `recording` is false.
-            guard working || paused != nil else { return false }
-            idleWaiters.append(done)
-            kick()
-            return true
-        }
-        if wait, done.wait(timeout: .now() + timeout) == .timedOut {
-            Log.sonos.failure("quit before the speaker answered")
-        }
-    }
-
-    // MARK: - Worker
-
-    /// Call with `lock` held.
-    private func kick() {
-        sleeper?.cancel()
-        guard !working else { return }
-        working = true
-        Task.detached(priority: .userInitiated) { [self] in await work() }
-    }
-
-    private enum Step { case pause(String), sleep(Task<Void, Never>), resume(String), idle }
-
-    private func nextStep() -> Step {
-        locked {
-            sleeper = nil
-            if recording, !checkedThisRecording {
-                checkedThisRecording = true
-                return .pause(activeRoom)
-            }
-            if !recording, let paused {
-                let left = resumeAt - Self.now()
-                guard left > 0 else { return .resume(paused) }
-                let nap = Task { () -> Void in try? await Task.sleep(for: .seconds(left)) }
-                sleeper = nap
-                return .sleep(nap)
-            }
-            working = false
-            idleWaiters.forEach { $0.signal() }
-            idleWaiters = []
-            return .idle
-        }
-    }
-
-    private func work() async {
-        while true {
-            switch nextStep() {
-            case .pause(let room): await pause(room)
-            case .sleep(let nap): await nap.value
-            case .resume(let host): await resume(host)
-            case .idle: return
-            }
-        }
+    override func quitTimedOut() { Log.sonos.failure("quit before the speaker answered") }
+    override var owes: Bool { paused != nil }
+    override func engage() async { await pause(locked { activeRoom }) }
+    override func release() async {
+        if let host = locked({ paused }) { await resume(host) }
     }
 
     private static func isPlaying(_ state: String) -> Bool { state == "PLAYING" || state == "TRANSITIONING" }

@@ -12,6 +12,7 @@ import os
 /// - `handsfree`: hands-free session, chunks and joins
 /// - `textHandling`: pre-insert stage, rules, insertion notes
 /// - `sonos`: pausing a Sonos room while recording (hidden setting)
+/// - `macAudio`: muting this Mac's output while recording (hidden setting)
 ///
 /// Privacy: field text and transcripts are never logged at default level.
 /// `event(_:)` marks its message public, so only pass strings that carry
@@ -24,6 +25,7 @@ public enum Log {
     public static let handsfree = Logger(subsystem: subsystem, category: "handsfree")
     public static let textHandling = Logger(subsystem: subsystem, category: "textHandling")
     public static let sonos = Logger(subsystem: subsystem, category: "sonos")
+    public static let macAudio = Logger(subsystem: subsystem, category: "macAudio")
 
     /// Debug-only, private transcript trace (redacted unless private data
     /// logging is enabled on the machine).

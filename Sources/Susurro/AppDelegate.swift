@@ -20,8 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Typed façade over the UserDefaults keys; tuning constants (F9, R4).
     private let settings = Settings()
     private let tuning = Tuning.default
-    /// Hidden setting (BEA-948): pauses a Sonos room while recording.
-    private let sonos = SonosPauser(room: { Settings().pauseSonosRoom }, speakers: SonosClient())
+    /// Hidden settings, each on its own: mute this Mac (BEA-949) and pause a
+    /// Sonos room (BEA-948) while recording. The Mac first, so that at quit a
+    /// slow speaker can't hold up the unmute.
+    private let quieters: [QuietWhileRecording] = [
+        MacMuter(isOn: { Settings().muteMacWhileDictating }, output: SystemOutputDevices()),
+        SonosPauser(room: { Settings().pauseSonosRoom }, speakers: SonosClient()),
+    ]
     // Self-tracking, not an Accessibility read — see docs/history/SMART_SPACING_PLAN.md.
     private let hotkey = HotkeyMonitor()
 
@@ -126,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.handsFree.reset()
                 _ = self.recorder.stop()
-                self.sonos.recordingEnded()
+                self.quieters.forEach { $0.recordingEnded() }
                 self.overlay.hide()
                 self.toast.show("Recording interrupted — microphone changed")
                 Log.dictation.event("recording interrupted by audio configuration change")
@@ -134,11 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         engines.load()
-        sonos.prepare()
+        quieters.forEach { $0.prepare() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        sonos.finishBeforeQuit()
+        quieters.forEach { $0.finishBeforeQuit() }
     }
 
     // MARK: - Hotkey (push-to-talk)
@@ -193,21 +198,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let why = engines.unavailableMessage { toast.show(why) }
             return
         }
-        // Before the microphone opens (which takes a while), so the music stops sooner.
-        sonos.recordingStarted()
+        // Before the microphone opens (which takes a while), so the sound stops sooner.
+        quieters.forEach { $0.recordingStarted() }
         do {
             try recorder.start()
             Log.dictation.event("recording")
             overlay.show()
         } catch {
-            sonos.recordingEnded()
+            quieters.forEach { $0.recordingEnded() }
             Log.dictation.failure("recorder.start failed: \(error)")
             toast.show("Couldn't start the microphone (\(error)) — check the input device in Sound settings")
         }
     }
 
     private func pttReleased() {
-        sonos.recordingEnded()
+        quieters.forEach { $0.recordingEnded() }
         guard recorder.isRecording else { return }
         let samples = recorder.stop()
         overlay.hide()
@@ -270,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         hfSourceOverride = WavPlaybackSource(samples: samples + [Float](repeating: 0, count: 32_000))
         Log.handsfree.event("dev hands-free feed (\(samples.count) samples)")
-        sonos.recordingStarted()
+        quieters.forEach { $0.recordingStarted() }
         hfStartSession()
     }
     private var hfSource: AudioSource { hfSourceOverride ?? recorder }
@@ -433,7 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func hfEnd(insert: Bool, reason: HandsFreeMachine.StopReason?) {
-        sonos.recordingEnded()
+        quieters.forEach { $0.recordingEnded() }
         hfTimer?.invalidate()
         hfTimer = nil
         hfLastPreviewSamples = 0
