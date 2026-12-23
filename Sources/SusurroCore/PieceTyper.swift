@@ -7,8 +7,17 @@ import Foundation
 // still arriving. The next piece then lands mid-chunk (2026-12-09 specimen:
 // pieces p1 p4 p2 p3). PieceTyper paces the pieces: after each one it waits
 // (bounded) for the field's caret to reach the expected offset. If the caret
-// settles somewhere else it puts it back before the next piece. Fields
-// without a readable caret fall back to a slower fixed pace.
+// settles somewhere else *and the field's own text shows the piece landed*,
+// it puts the caret back before the next piece. Fields without a readable
+// caret fall back to a slower fixed pace.
+//
+// BEA-951 (GitHub #35). A caret that isn't at the expected offset does not
+// prove it jumped: the keystrokes may not have been processed yet, or the
+// field's AX offsets may not match the typed length (Obsidian Live Preview
+// hides and reveals heading marks). Moving the caret then puts the text on
+// another line. So the caret is only ever moved after the text at the
+// expected place has been read back; otherwise the rest of the chunk is typed
+// blind, which keeps its order because key events are queued.
 
 /// One keystroke unit of a chunk.
 public enum TypingPiece: Equatable, Sendable {
@@ -34,8 +43,20 @@ public protocol PieceSink: AnyObject {
     func caret() -> Int?
     /// Move the caret to `offset`. False if the field refused.
     func setCaret(_ offset: Int) -> Bool
+    /// The field's text at `range` (same UTF-16 offsets as `caret()`), or nil
+    /// if it can't be read or the range is out of bounds.
+    func text(in range: Range<Int>) -> String?
+    /// The field's length in UTF-16 units, or nil if it can't be read.
+    func length() -> Int?
     /// Block for `microseconds`.
     func pause(_ microseconds: UInt32)
+}
+
+public extension PieceSink {
+    // A sink that can't read text can't prove a piece landed, so its caret is
+    // never moved.
+    func text(in range: Range<Int>) -> String? { nil }
+    func length() -> Int? { nil }
 }
 
 public enum PieceTyper {
@@ -55,6 +76,13 @@ public enum PieceTyper {
         /// (about one display frame) before the next piece: a deferred
         /// re-render that restores a stale selection shows up inside it.
         public var dwellMicros: UInt32 = 20_000
+        /// Longest total wait per chunk for keystrokes the field hasn't
+        /// processed yet (caret still where the piece started). After that
+        /// the rest is typed blind.
+        public var lateBudgetMicros: UInt32 = 250_000
+        /// Poll interval during that wait. Coarser than `pollMicros`, so the
+        /// time spent in AX calls doesn't stretch the wait far past the budget.
+        public var latePollMicros: UInt32 = 10_000
         public init() {}
     }
 
@@ -64,9 +92,13 @@ public enum PieceTyper {
         public var verified = 0
         /// Pieces after which the caret was put back to where it belonged.
         public var restored = 0
-        /// Pieces after which the caret never matched and couldn't be fixed.
+        /// Pieces after which the caret never matched and wasn't moved, or
+        /// didn't stay where it was put.
         public var unresolved = 0
         public var blind = 0
+        /// 1 if the chunk went blind because the field was slow to process
+        /// keystrokes.
+        public var late = 0
         public var ok = true
         public init() {}
     }
@@ -109,23 +141,28 @@ public enum PieceTyper {
         let all = pieces(text)
         guard !all.isEmpty else { return report }
         var expected = sink.caret()
+        var lateBudget = tuning.lateBudgetMicros
         for piece in all {
             report.pieces += 1
+            let landing = expected.map { Landing(piece: piece, start: $0, sink: sink) }
             guard sink.post(piece) else { report.ok = false; expected = nil; continue }
             sink.pause(tuning.minGapMicros)
-            guard let start = expected else {
+            guard let landing else {
                 report.blind += 1
                 sink.pause(tuning.blindGapMicros)
                 continue
             }
-            let target = start + piece.length
-            expected = target
-            switch settle(at: target, sink: sink, tuning: tuning) {
+            expected = landing.target
+            switch settle(landing, sink: sink, tuning: tuning, lateBudget: &lateBudget) {
             case .verified: report.verified += 1
             case .restored: report.restored += 1
             case .unreadable:
                 // Caret became unreadable mid-chunk: stop verifying.
                 report.blind += 1
+                expected = nil
+                sink.pause(tuning.blindGapMicros)
+            case .late:
+                report.late += 1
                 expected = nil
                 sink.pause(tuning.blindGapMicros)
             case .unresolved:
@@ -137,17 +174,57 @@ public enum PieceTyper {
         return report
     }
 
-    enum Settle { case verified, restored, unreadable, unresolved }
+    enum Settle { case verified, restored, unreadable, unresolved, late }
 
-    /// Wait until the caret reads `target` and stays there for the dwell. A
-    /// caret that settles elsewhere is put back once (then re-checked).
+    /// Where one piece should land, and what the field held there before it
+    /// was posted.
     @MainActor
-    static func settle(at target: Int, sink: PieceSink, tuning: Tuning) -> Settle {
+    struct Landing {
+        let start: Int
+        let target: Int
+        private let want: String
+        private let lengthBefore: Int?
+        private let textBefore: String?
+
+        init(piece: TypingPiece, start: Int, sink: PieceSink) {
+            self.start = start
+            target = start + piece.length
+            switch piece {
+            case .text(let s): want = Self.normalized(s)
+            case .newline: want = "\n"
+            }
+            lengthBefore = sink.length()
+            textBefore = sink.text(in: start..<target).map(Self.normalized)
+        }
+
+        /// True only if the field's text shows the piece at [start, target].
+        /// If the same text was already there (dictating a word in front of
+        /// an identical one), the field must also have grown by the piece.
+        func proved(by sink: PieceSink) -> Bool {
+            guard let now = sink.text(in: start..<target), Self.normalized(now) == want else { return false }
+            guard let before = lengthBefore, let after = sink.length() else { return false }
+            if textBefore != want, after > before { return true }
+            return after - before == target - start
+        }
+
+        /// Web text areas turn some typed spaces into no-break spaces.
+        private static func normalized(_ s: String) -> String {
+            s.replacingOccurrences(of: "\u{00A0}", with: " ")
+        }
+    }
+
+    /// Wait until the caret reads the target and stays there for the dwell.
+    /// A caret that settles elsewhere is put back once (then re-checked), but
+    /// only when the field's text proves the piece landed.
+    @MainActor
+    static func settle(_ landing: Landing, sink: PieceSink, tuning: Tuning, lateBudget: inout UInt32) -> Settle {
+        let target = landing.target
         var restoredOnce = false
         var waited: UInt32 = 0
         var stableFor: UInt32 = 0
         while true {
             guard let seen = sink.caret() else { return .unreadable }
+            var late = false
             if seen == target {
                 if stableFor >= tuning.dwellMicros { return restoredOnce ? .restored : .verified }
                 stableFor += tuning.pollMicros
@@ -156,15 +233,31 @@ public enum PieceTyper {
                 // Give the field time to catch up first; a caret still short
                 // of the target may just be lagging.
                 if waited >= tuning.dwellMicros {
-                    if restoredOnce || !sink.setCaret(target) { return .unresolved }
-                    restoredOnce = true
+                    if restoredOnce { return .unresolved }
+                    if landing.proved(by: sink) {
+                        // The piece may have landed between the two reads:
+                        // only move a caret that is still in the wrong place.
+                        if sink.caret() == seen {
+                            guard sink.setCaret(target) else { return .unresolved }
+                            restoredOnce = true
+                        }
+                    } else if seen == landing.start {
+                        late = true
+                    }
                 }
             }
-            if waited >= tuning.settleMicros + tuning.dwellMicros * 2 {
-                return sink.caret() == target ? (restoredOnce ? .restored : .verified) : .unresolved
+            if late {
+                // Not processed yet. Wait, and never move the caret forward.
+                guard lateBudget >= tuning.latePollMicros else { return .late }
+                lateBudget -= tuning.latePollMicros
+                sink.pause(tuning.latePollMicros)
+            } else {
+                if waited >= tuning.settleMicros + tuning.dwellMicros * 2 {
+                    return sink.caret() == target ? (restoredOnce ? .restored : .verified) : .unresolved
+                }
+                waited += tuning.pollMicros
+                sink.pause(tuning.pollMicros)
             }
-            sink.pause(tuning.pollMicros)
-            waited += tuning.pollMicros
         }
     }
 }

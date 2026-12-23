@@ -8,7 +8,7 @@ import Testing
 /// that restores the selection captured at that first keystroke. Keystrokes
 /// that arrive before the render fires are clobbered back to the stale caret.
 @MainActor
-final class StaleCaretField: PieceSink {
+class StaleCaretField: PieceSink {
     var text: [UInt16] = []
     var caretPos = 0
     var now: UInt64 = 0
@@ -35,6 +35,11 @@ final class StaleCaretField: PieceSink {
     }
     func caret() -> Int? { tick(); return caretReadable ? caretPos : nil }
     func setCaret(_ offset: Int) -> Bool { tick(); caretPos = offset; return true }
+    func text(in range: Range<Int>) -> String? {
+        tick()
+        return range.upperBound <= text.count ? String(decoding: text[range], as: UTF16.self) : nil
+    }
+    func length() -> Int? { tick(); return text.count }
     func pause(_ microseconds: UInt32) { now += UInt64(microseconds); tick() }
     var string: String { String(decoding: text, as: UTF16.self) }
 }
