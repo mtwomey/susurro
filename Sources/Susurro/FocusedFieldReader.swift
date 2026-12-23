@@ -50,10 +50,12 @@ enum FocusedFieldReader {
         let value: String? = copy(focused, kAXValueAttribute)
         let selection = selectedRange(focused).map { NSRange(location: $0.location, length: $0.length) }
         let markerBefore = selection == nil ? textBeforeSelectionViaMarkers(focused) : nil
+        // Rich web editors only; about 1 ms (BEA-952).
+        let lineBefore = selection == nil || value?.isEmpty != false ? nil : CaretLineReader.textBeforeCaret(focused)
         var placeholders: [String] = []
         if let axPlaceholder: String = copy(focused, kAXPlaceholderValueAttribute) { placeholders.append(axPlaceholder) }
         if let value, !value.isEmpty { placeholders += generatedText(focused, valueLength: (value as NSString).length) }
-        return FieldSnapshot(value: value, selection: selection, markerBefore: markerBefore, role: role,
+        return FieldSnapshot(value: value, selection: selection, markerBefore: markerBefore, lineBefore: lineBefore, role: role,
                              placeholders: placeholders).sanitized
     }
 

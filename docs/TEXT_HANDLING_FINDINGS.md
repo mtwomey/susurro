@@ -199,6 +199,7 @@ The Accessibility reader (`FocusedFieldReader`) only collects raw facts into a `
 | Shape the app exposes | Provider | Seen in |
 |---|---|---|
 | value + selected range | `SelectionRangeProvider` (caret past value end = collapsed trailing space) | TextEdit, Zen/Firefox, Safari fields |
+| value + selected range that disagree, in a rich web editor | `SelectionRangeProvider`, checked against the cursor's own paragraph read through text markers (`CaretLineReader` → `FieldSnapshot.split`, BEA-952); logged as `selectionRange.line`. Chromium counts blank lines and hidden or generated characters differently in the value and the offset | Obsidian Live Preview, other Chromium contenteditables |
 | empty value | `EmptyValueProvider` | any cleared field |
 | WebKit/Chromium text markers | `TextMarkerProvider` (must be a prefix of the value) | Chrome, Electron |
 | the app answers itself (per-app **app bridge**, last resort) | `AppBridgeProvider`, first in order; bridges live in `Sources/Susurro/AppBridges.swift`, looked up by bundle ID so other apps pay nothing | Emacs: `EmacsServerBridge` — one request on the Emacs server's Unix socket (emacsclient's protocol, no process spawned), 1–16 ms measured live, 150 ms timeout inside the 250 ms read cap, runs during transcription; skips the minibuffer (password prompts); no server running = no answer |

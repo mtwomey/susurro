@@ -41,9 +41,8 @@ final class DictationController {
         guard let s, !s.secure else { return nil }
         if let m = s.markerBefore { return m }
         guard let v = s.value, let sel = s.selection, sel.length == 0 else { return nil }
-        let ns = v as NSString
-        guard sel.location <= ns.length else { return nil }
-        return ns.substring(to: sel.location)
+        guard sel.location <= (v as NSString).length else { return nil }
+        return s.split?.before
     }
 
     /// One streaming preview of the chunk being spoken (runs as an insertion

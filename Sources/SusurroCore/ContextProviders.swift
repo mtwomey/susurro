@@ -30,6 +30,10 @@ public struct FieldSnapshot: Sendable, Equatable {
     /// Text from the start of the element to the selection start, via the
     /// WebKit/Chromium text-marker API, if readable.
     public var markerBefore: String?
+    /// Text from the start of the cursor's own paragraph to the cursor, in a
+    /// rich web editor, where `selection` is not a reliable offset into
+    /// `value` (BEA-952). nil everywhere else.
+    public var lineBefore: String?
     public var role: String?
     /// The focused element is a secure (password) field; nothing was read.
     public var secure: Bool
@@ -43,13 +47,14 @@ public struct FieldSnapshot: Sendable, Equatable {
     public var placeholders: [String]
 
     public init(value: String? = nil, selection: NSRange? = nil, markerBefore: String? = nil,
-                role: String? = nil, secure: Bool = false,
+                lineBefore: String? = nil, role: String? = nil, secure: Bool = false,
                 appBefore: String? = nil, appBridge: String? = nil,
                 placeholders: [String] = []) {
         self.placeholders = placeholders
         self.value = value
         self.selection = selection
         self.markerBefore = markerBefore
+        self.lineBefore = lineBefore
         self.role = role
         self.secure = secure
         self.appBefore = appBefore
@@ -75,6 +80,7 @@ public struct FieldSnapshot: Sendable, Equatable {
             copy.value = ""
             copy.selection = NSRange(location: 0, length: 0)
             copy.markerBefore = nil
+            copy.lineBefore = nil
             copy.emptyEcho = true
             return copy
         }
@@ -82,8 +88,66 @@ public struct FieldSnapshot: Sendable, Equatable {
         copy.value = nil
         copy.selection = nil
         copy.markerBefore = nil
+        copy.lineBefore = nil
         copy.corruptValue = true
         return copy
+    }
+
+    /// The value split at the cursor, or nil when either is unreadable.
+    ///
+    /// Normally that is `selection` as an offset into `value`. In rich web
+    /// editors the offset can be wrong (BEA-952: Obsidian reported it 9-13
+    /// characters low, inside an earlier sentence), so when the text before
+    /// it doesn't end with `lineBefore`, the cursor's own paragraph wins: the
+    /// copy of that text nearest to the offset, or failing that just the
+    /// paragraph on a new line.
+    public var split: (before: String, after: String, corrected: Bool)? {
+        guard let value, let selection, selection.location != NSNotFound else { return nil }
+        let ns = value as NSString
+        let start = max(0, min(selection.location, ns.length))
+        let end = max(start, min(selection.location + max(selection.length, 0), ns.length))
+        var before = ns.substring(to: start)
+        let after = ns.substring(from: end)
+        // Past the end = trailing whitespace the value leaves out (Gecko).
+        if selection.location > ns.length { before += " " }
+        guard let lineBefore else { return (before, after, false) }
+        let line = FieldSnapshot.withoutScaffolding(lineBefore)
+        if line.isEmpty {
+            // Start of a line. Nothing before the cursor at all is fine too.
+            if FieldSnapshot.withoutScaffolding(before).last?.isNewline ?? true { return (before, after, false) }
+            return (before + "\n", after, true)
+        }
+        if FieldSnapshot.withoutScaffolding(before).hasSuffix(line) { return (before, after, false) }
+        if let found = FieldSnapshot.lineEnd(of: lineBefore, in: ns, near: start) {
+            return (ns.substring(to: found), ns.substring(from: min(found + end - start, ns.length)), true)
+        }
+        return ("\n" + line, after, true)
+    }
+
+    /// The text before the cursor on its line, from the text before it in its
+    /// block. A bare list marker ("- ", "2. ", "- [ ] ") counts as the start
+    /// of the line.
+    public static func lineBefore(blockBefore: String) -> String {
+        let line = withoutScaffolding(blockBefore).trimmingCharacters(in: .newlines)
+        let flat = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let marker = #"^([-*+•]|\d+[.)])?( ?\[.?\])?$"#
+        return flat.range(of: marker, options: .regularExpression) == nil ? line : ""
+    }
+
+    /// Where the copy of `line` nearest to `offset` ends, counting only copies
+    /// that start a line of `value`.
+    private static func lineEnd(of line: String, in value: NSString, near offset: Int) -> Int? {
+        var best: Int?
+        var search = NSRange(location: 0, length: value.length)
+        while true {
+            let r = value.range(of: line, options: .literal, range: search)
+            guard r.location != NSNotFound, r.length > 0 else { return best }
+            let end = r.location + r.length
+            let startsLine = r.location == 0
+                || value.substring(with: NSRange(location: r.location - 1, length: 1)).first!.isNewline
+            if startsLine, best.map({ abs(end - offset) < abs($0 - offset) }) ?? true { best = end }
+            search = NSRange(location: r.location + 1, length: value.length - r.location - 1)
+        }
     }
 
     /// Set by `sanitized` when the value was dropped.
@@ -95,12 +159,16 @@ public struct FieldSnapshot: Sendable, Equatable {
     /// Characters editors leave in an empty field that are not text.
     static let scaffolding: Set<Unicode.Scalar> = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{2060}", "\u{FEFF}"]
 
+    static func withoutScaffolding(_ value: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: value.unicodeScalars.filter { !scaffolding.contains($0) })
+        return String(scalars)
+    }
+
     /// The value with zero-width scaffolding removed and surrounding line
     /// breaks trimmed (a cleared contenteditable keeps a `<br>`).
     static func visibleBody(_ value: String) -> String {
-        var scalars = String.UnicodeScalarView()
-        scalars.append(contentsOf: value.unicodeScalars.filter { !scaffolding.contains($0) })
-        return String(scalars).trimmingCharacters(in: .newlines)
+        withoutScaffolding(value).trimmingCharacters(in: .newlines)
     }
 
     /// True when `value` is what an empty field reports: nothing but line
@@ -123,6 +191,8 @@ public struct FieldSnapshot: Sendable, Equatable {
         if let value { parts.append("valueLen=\((value as NSString).length)") }
         if let selection { parts.append("caret=\(selection.location)") }
         if let markerBefore { parts.append("markerLen=\(markerBefore.count)") }
+        if let lineBefore { parts.append("lineLen=\(lineBefore.count)") }
+        if split?.corrected == true { parts.append("caretFixed") }
         if corruptValue { parts.append("corruptValue") }
         if emptyEcho { parts.append("emptyEcho") }
         if let appBefore { parts.append("bridge=\(appBridge ?? "?") len=\(appBefore.count)") }
@@ -160,19 +230,16 @@ public struct AppBridgeProvider: ContextProvider {
 
 /// Value + selection: the standard Cocoa contract. A caret past the end of
 /// the reported value means whitespace the value doesn't show (Gecko drops a
-/// trailing typed space from contenteditable values).
+/// trailing typed space from contenteditable values). In rich web editors the
+/// split is checked against the cursor's own paragraph (`FieldSnapshot.split`);
+/// a corrected one is logged as `selectionRange.line`.
 public struct SelectionRangeProvider: ContextProvider {
     public let name = "selectionRange"
     public init() {}
     public func context(_ s: FieldSnapshot, memory: RememberedInsertion?) -> ProvidedContext? {
-        guard let value = s.value, let sel = s.selection, sel.location != NSNotFound else { return nil }
-        let ns = value as NSString
-        let start = max(0, min(sel.location, ns.length))
-        let end = max(start, min(sel.location + max(sel.length, 0), ns.length))
-        var before = ns.substring(to: start)
-        if sel.location > ns.length { before += " " }
-        return ProvidedContext(before: before, after: ns.substring(from: end),
-                               source: .accessibility, provider: name)
+        guard let split = s.split else { return nil }
+        return ProvidedContext(before: split.before, after: split.after,
+                               source: .accessibility, provider: split.corrected ? name + ".line" : name)
     }
 }
 
