@@ -14,6 +14,7 @@ public struct Settings: @unchecked Sendable {
         public static let formatNumbers = "formatNumbers"
         public static let streamWhileSpeaking = "streamWhileSpeaking"
         public static let devFeedHook = "DevFeedHook"
+        public static let devSonosSimOnly = "DevSonosSimOnly"
         public static let pttKeyID = "pttKeyID"
         /// Stored under the pre-rename name so upgrades keep the choice.
         public static let modeKeyID = "latchKeyID"
@@ -24,9 +25,12 @@ public struct Settings: @unchecked Sendable {
         public static let cohereLanguage = "cohereLanguage"
         /// Cohere transcript mode: "clean" (default when unset) or "verbatim".
         public static let cohereTranscriptMode = "cohereTranscriptMode"
-        /// Hidden (BEA-948): Sonos room to pause while recording. Unset = off.
+        /// Pause Sonos (BEA-953). Unset = on only if a room is set, which is how
+        /// it was turned on before it had a menu.
+        public static let pauseSonos = "pauseSonosWhileDictating"
+        /// Sonos room to pause (BEA-948). Kept when Pause Sonos is unticked.
         public static let pauseSonosRoom = "pauseSonosRoom"
-        /// Hidden (BEA-949): mute this Mac's output while recording. Unset = off.
+        /// (BEA-949) Mute this Mac's output while recording. Unset = off.
         public static let muteMacWhileDictating = "muteMacWhileDictating"
     }
 
@@ -74,6 +78,9 @@ public struct Settings: @unchecked Sendable {
         defaults.bool(forKey: Key.devFeedHook)
     }
 
+    /// Developer-only: talk to `scripts/sonos_sim.py` and never to real speakers.
+    public var devSonosSimOnly: Bool { defaults.bool(forKey: Key.devSonosSimOnly) }
+
     /// Saved push-to-talk key id, nil when never chosen.
     public var pttKeyID: String? {
         get { defaults.string(forKey: Key.pttKeyID) }
@@ -96,15 +103,30 @@ public struct Settings: @unchecked Sendable {
         CohereOptions(language: cohereLanguage, mode: cohereTranscriptMode)
     }
 
-    /// Sonos room to pause while recording, nil (off) when unset or blank.
-    public var pauseSonosRoom: String? {
-        guard let name = defaults.string(forKey: Key.pauseSonosRoom)?.trimmingCharacters(in: .whitespaces),
-              !name.isEmpty else { return nil }
-        return name
+    /// Pause a Sonos room while recording. Default off.
+    public var pauseSonos: Bool {
+        get { defaults.object(forKey: Key.pauseSonos) == nil ? pauseSonosRoom != nil : defaults.bool(forKey: Key.pauseSonos) }
+        nonmutating set { defaults.set(newValue, forKey: Key.pauseSonos) }
     }
 
+    /// The chosen Sonos room, also while Pause Sonos is off; nil when unset or blank.
+    public var pauseSonosRoom: String? {
+        get {
+            guard let name = defaults.string(forKey: Key.pauseSonosRoom)?.trimmingCharacters(in: .whitespaces),
+                  !name.isEmpty else { return nil }
+            return name
+        }
+        nonmutating set { defaults.set(newValue, forKey: Key.pauseSonosRoom) }
+    }
+
+    /// The room to pause now: nil when Pause Sonos is off or no room is chosen.
+    public var activeSonosRoom: String? { pauseSonos ? pauseSonosRoom : nil }
+
     /// Mute this Mac's own sound output while recording. Default off.
-    public var muteMacWhileDictating: Bool { defaults.bool(forKey: Key.muteMacWhileDictating) }
+    public var muteMacWhileDictating: Bool {
+        get { defaults.bool(forKey: Key.muteMacWhileDictating) }
+        nonmutating set { defaults.set(newValue, forKey: Key.muteMacWhileDictating) }
+    }
 
     /// Saved mode key id (cycles push-to-talk → hands-free → latch), nil when never chosen.
     public var modeKeyID: String? {

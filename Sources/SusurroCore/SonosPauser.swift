@@ -22,9 +22,21 @@ public enum SonosError: Error, Equatable {
     case badResponse
 }
 
-/// What `SonosPauser` needs from the speakers. Hosts are "host:port".
+/// The answer to one search for speakers.
+public struct SonosSearch: Sendable, Equatable {
+    /// "host:port" of each speaker.
+    public var hosts: [String]
+    /// macOS refused the search: local network access is off or not answered yet.
+    public var blocked: Bool
+    public init(hosts: [String], blocked: Bool = false) {
+        self.hosts = hosts
+        self.blocked = blocked
+    }
+}
+
+/// What Susurro needs from the speakers. Hosts are "host:port".
 public protocol SonosSpeakers: Sendable {
-    func discover() async -> [String]
+    func search() async -> SonosSearch
     func groups(from host: String) async throws -> [SonosGroup]
     /// UPnP TransportState: PLAYING, PAUSED_PLAYBACK, STOPPED, TRANSITIONING.
     func state(of host: String) async throws -> String
@@ -33,8 +45,8 @@ public protocol SonosSpeakers: Sendable {
 }
 
 /// Pauses one Sonos room (with its whole group) while Susurro records and
-/// resumes it shortly afterwards (BEA-948). Hidden setting, off unless
-/// `pauseSonosRoom` names a room; when off, nothing here touches the network.
+/// resumes it shortly afterwards (BEA-948). Off unless `room` gives a name;
+/// when off, nothing here touches the network.
 /// Timing and ordering come from `QuietWhileRecording`.
 public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
     private let room: @Sendable () -> String?
@@ -47,8 +59,8 @@ public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
     private var activeRoom = ""
     private var pausesSent = 0
     private var pausesAtPress = 0
-    /// The coordinator we paused, nil when we owe nobody a Play.
-    private var paused: String?
+    /// The coordinator we paused and for which room, nil when we owe nobody a Play.
+    private var paused: (host: String, room: String)?
 
     /// Last known coordinator. Used only by the worker.
     private var coordinator: (room: String, host: String)?
@@ -90,9 +102,14 @@ public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
     }
     override func quitTimedOut() { Log.sonos.failure("quit before the speaker answered") }
     override var owes: Bool { paused != nil }
-    override func engage() async { await pause(locked { activeRoom }) }
+    override func engage() async {
+        let (room, debt) = locked { (activeRoom, paused) }
+        // Another room was picked before the last one resumed: settle that first.
+        if let debt, debt.room != room { await resume(debt.host, room: debt.room, evenIfRecording: true) }
+        await pause(room)
+    }
     override func release() async {
-        if let host = locked({ paused }) { await resume(host) }
+        if let debt = locked({ paused }) { await resume(debt.host, room: debt.room) }
     }
 
     private static func isPlaying(_ state: String) -> Bool { state == "PLAYING" || state == "TRANSITIONING" }
@@ -106,10 +123,10 @@ public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
             }
             // Take on the debt before sending: if the answer is lost the
             // speaker may still have paused. Skip it all if already released.
-            let before: String?? = locked {
+            let before: (host: String, room: String)?? = locked {
                 guard recording else { return nil }
                 let old = paused
-                paused = host
+                paused = (host, room)
                 pausesSent += 1
                 return .some(old)
             }
@@ -130,9 +147,8 @@ public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
         }
     }
 
-    private func resume(_ pausedHost: String) async {
+    private func resume(_ pausedHost: String, room: String, evenIfRecording: Bool = false) async {
         var host = pausedHost
-        let room = locked { activeRoom }
         for attempt in 1...2 {
             do {
                 if try await speakers.state(of: host) == "PLAYING" {
@@ -140,7 +156,7 @@ public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
                     break
                 }
                 // A new dictation got in first: keep the music paused.
-                guard locked({ !recording }) else { return }
+                guard evenIfRecording || locked({ !recording }) else { return }
                 try await speakers.play(host)
                 Log.sonos.event("resumed")
                 break
@@ -180,7 +196,7 @@ public final class SonosPauser: QuietWhileRecording, @unchecked Sendable {
 
     private func findCoordinator(room: String) async -> String? {
         coordinator = nil
-        let hosts = await speakers.discover()
+        let hosts = await speakers.search().hosts
         let speakers = self.speakers
         // Any speaker knows the whole household; ask all, take the first match.
         let found = await withTaskGroup(of: String?.self) { tasks -> String? in

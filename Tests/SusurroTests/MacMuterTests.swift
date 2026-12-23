@@ -3,7 +3,7 @@ import Testing
 @testable import SusurroCore
 
 /// In-memory output devices: records every change, counts every access.
-private final class FakeOutput: OutputDevices, @unchecked Sendable {
+final class FakeOutput: OutputDevices, @unchecked Sendable {
     struct Device { var muted: Bool? = false; var volumes: [UInt32: Float] = [0: 0.4]; var present = true }
     private let lock = NSLock()
     private var _devices = ["speakers": Device(), "airpods": Device()]

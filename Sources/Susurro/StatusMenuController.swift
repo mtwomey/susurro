@@ -21,6 +21,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let postProcessor: PostProcessor
     private let helpWindow: HelpWindowController
     private let settings: Settings
+    let whileDictating: WhileDictatingMenu
+    /// The "While Dictating" submenu. Its fixed items stay in place, so it can
+    /// change while open.
+    private let quietMenu = NSMenu(title: "While Dictating")
+    private var muteMacItem: NSMenuItem!
+    private var pauseSonosItem: NSMenuItem!
+    private var sonosRoomItem: NSMenuItem!
     /// The AI cleaner, when this Mac has one (macOS 26+).
     var cleaner: () -> (any TextCleaning)? = { nil }
     /// Smart Spacing turned off: forget the self-tracked dictation memory.
@@ -48,7 +55,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     init(models: ModelManager, toast: ToastPanel, hotkey: HotkeyMonitor,
          engines: @escaping () -> EngineController, postProcessor: PostProcessor,
-         helpWindow: HelpWindowController, settings: Settings) {
+         helpWindow: HelpWindowController, settings: Settings, whileDictating: WhileDictatingMenu) {
         self.models = models
         self.toast = toast
         self.hotkey = hotkey
@@ -56,6 +63,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         self.postProcessor = postProcessor
         self.helpWindow = helpWindow
         self.settings = settings
+        self.whileDictating = whileDictating
     }
 
     func build() {
@@ -114,6 +122,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         modeItem.submenu = NSMenu(title: "Mode Key (Hands-Free / Latch)")
         menu.addItem(modeItem)
         rebuildModeMenu()
+
+        menu.addItem(buildQuietMenu())
 
         menu.addItem(.separator())
 
@@ -215,9 +225,112 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         MainActor.assumeIsolated {
             if menuID == ObjectIdentifier(modelMenu) {
                 rebuildModelMenu()
+            } else if menuID == ObjectIdentifier(quietMenu) {
+                refreshQuietMenu()
             } else {
                 refreshCleanupItem()
             }
+        }
+    }
+
+    nonisolated func menuWillOpen(_ menu: NSMenu) {
+        let menuID = ObjectIdentifier(menu)
+        MainActor.assumeIsolated {
+            if menuID == ObjectIdentifier(quietMenu) { whileDictating.opened() }
+        }
+    }
+
+    // MARK: - While Dictating (BEA-953)
+
+    private func buildQuietMenu() -> NSMenuItem {
+        func add(_ title: String, _ action: Selector?) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            quietMenu.addItem(item)
+            return item
+        }
+        muteMacItem = add("Mute This Mac", #selector(toggleMuteMac))
+        pauseSonosItem = add("Pause Sonos", #selector(togglePauseSonos))
+        sonosRoomItem = add("Sonos Room", nil)
+        sonosRoomItem.indentationLevel = 1
+        sonosRoomItem.submenu = NSMenu(title: "Sonos Room")
+        sonosRoomItem.submenu?.autoenablesItems = false
+        quietMenu.autoenablesItems = false
+        quietMenu.delegate = self
+        whileDictating.onChange = { [weak self] in self?.refreshQuietMenu() }
+        refreshQuietMenu()
+        let item = NSMenuItem(title: "While Dictating", action: nil, keyEquivalent: "")
+        item.submenu = quietMenu
+        return item
+    }
+
+    private func refreshQuietMenu() {
+        let view = whileDictating.view
+        muteMacItem.state = view.muteMac ? .on : .off
+        pauseSonosItem.state = view.pauseSonos ? .on : .off
+        sonosRoomItem.isHidden = !view.pauseSonos
+
+        while let last = quietMenu.items.last, last !== sonosRoomItem { quietMenu.removeItem(last) }
+        for note in view.notes {
+            let item: NSMenuItem
+            switch note {
+            case .text(let text):
+                item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+                item.isEnabled = false
+            case .localNetwork:
+                item = NSMenuItem(title: "Check Local Network Access\u{2026}", action: #selector(openLocalNetworkSettings),
+                                  keyEquivalent: "")
+                item.target = self
+            }
+            item.indentationLevel = 1
+            quietMenu.addItem(item)
+        }
+
+        guard let rooms = sonosRoomItem.submenu else { return }
+        rooms.removeAllItems()
+        for room in view.rooms {
+            let item = NSMenuItem(title: room.name, action: #selector(sonosRoomAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = room.name
+            item.state = room.isCurrent ? .on : .off
+            item.isEnabled = !room.isMissing
+            rooms.addItem(item)
+        }
+        if !view.rooms.isEmpty { rooms.addItem(.separator()) }
+        let again = NSMenuItem(title: "Look Again", action: #selector(lookForSonosAgain), keyEquivalent: "")
+        again.target = self
+        rooms.addItem(again)
+    }
+
+    @objc private func toggleMuteMac() {
+        whileDictating.toggleMuteMac()
+        toast.show(settings.muteMacWhileDictating
+            ? "This Mac will be muted while you dictate"
+            : "This Mac will no longer be muted while you dictate")
+    }
+
+    @objc private func togglePauseSonos() {
+        whileDictating.togglePauseSonos()
+        if !settings.pauseSonos {
+            toast.show("Sonos will no longer pause while you dictate")
+        } else if let room = settings.pauseSonosRoom {
+            toast.show("Sonos (\(room)) will pause while you dictate")
+        } else {
+            toast.show("Looking for Sonos rooms \u{2014} see While Dictating in the menu")
+        }
+    }
+
+    @objc private func sonosRoomAction(_ sender: NSMenuItem) {
+        guard let room = sender.representedObject as? String else { return }
+        whileDictating.choose(room: room)
+        toast.show("Sonos (\(room)) will pause while you dictate")
+    }
+
+    @objc private func lookForSonosAgain() { whileDictating.lookAgain() }
+
+    @objc private func openLocalNetworkSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork") {
+            NSWorkspace.shared.open(url)
         }
     }
 

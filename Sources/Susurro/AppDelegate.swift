@@ -20,12 +20,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Typed façade over the UserDefaults keys; tuning constants (F9, R4).
     private let settings = Settings()
     private let tuning = Tuning.default
-    /// Hidden settings, each on its own: mute this Mac (BEA-949) and pause a
-    /// Sonos room (BEA-948) while recording. The Mac first, so that at quit a
-    /// slow speaker can't hold up the unmute.
-    private let quieters: [QuietWhileRecording] = [
+    private let sonos = SonosClient(simulatedOnly: Settings().devSonosSimOnly)
+    /// The "While Dictating" menu, each on its own: mute this Mac (BEA-949) and
+    /// pause a Sonos room (BEA-948). The Mac first, so that at quit a slow
+    /// speaker can't hold up the unmute.
+    private lazy var quieters: [QuietWhileRecording] = [
         MacMuter(isOn: { Settings().muteMacWhileDictating }, output: SystemOutputDevices()),
-        SonosPauser(room: { Settings().pauseSonosRoom }, speakers: SonosClient()),
+        SonosPauser(room: { Settings().activeSonosRoom }, speakers: sonos),
     ]
     // Self-tracking, not an Accessibility read — see docs/history/SMART_SPACING_PLAN.md.
     private let hotkey = HotkeyMonitor()
@@ -66,7 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var statusMenu: StatusMenuController = {
         let m = StatusMenuController(models: models, toast: toast, hotkey: hotkey,
                                      engines: { [unowned self] in self.engines }, postProcessor: postProcessor,
-                                     helpWindow: helpWindow, settings: settings)
+                                     helpWindow: helpWindow, settings: settings,
+                                     whileDictating: WhileDictatingMenu(settings: settings, speakers: sonos))
+        m.whileDictating.onReady = { [unowned self] in self.quieters.forEach { $0.prepare() } }
         m.cleaner = { [unowned self] in self.cleaner }
         m.onSmartSpacingOff = { [unowned self] in self.executor.memory.clear() }
         return m

@@ -93,6 +93,27 @@ final class HelpWindowController {
         to push-to-talk.
         """)
 
+        heading("While Dictating")
+        body("""
+        Keeps sound out of the way while you talk. Both options are off by \
+        default, work in push-to-talk, hands-free and latch, and put things \
+        back about a second after you finish.
+
+        •  Mute This Mac — mutes this Mac's sound. Your volume setting stays \
+        the same. If the Mac was already muted, it stays muted.
+
+        •  Pause Sonos — pauses one Sonos room, along with any rooms grouped \
+        with it, and resumes it only if Susurro paused it. When you tick it, \
+        Susurro looks for your speakers and macOS asks to allow local network \
+        access. If you have several rooms, pick one under Sonos Room.
+
+        Calls: Susurro doesn't mute this Mac while another app is using the \
+        microphone, so you can still hear the other person. Some call apps \
+        release the microphone when you mute yourself. Susurro can't see \
+        those calls, so dictating then silences the call until you finish. \
+        Pause Sonos works the same during calls as at any other time.
+        """)
+
         heading("Start at Login")
         body("""
         When checked, Susurro launches automatically when you log in.
@@ -187,6 +208,8 @@ final class HelpWindowController {
         •  Accessibility — to watch for the push-to-talk key and to type the \
         transcript into other apps. macOS prompts for this once; after \
         granting it, quit and relaunch Susurro.
+
+        Local Network is only needed for Pause Sonos (see While Dictating).
 
         Optionally, allow Notifications so Susurro can tell you when a model \
         download finishes. If dictation ever stops working, check that both \

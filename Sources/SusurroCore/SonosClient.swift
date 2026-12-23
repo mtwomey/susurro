@@ -7,8 +7,11 @@ import Network
 public final class SonosClient: SonosSpeakers {
     private let session: URLSession
     private let discoveryTimeout: TimeInterval
+    private let simulatedOnly: Bool
 
-    public init(requestTimeout: TimeInterval = 1, discoveryTimeout: TimeInterval = 2) {
+    /// `simulatedOnly` ignores speakers on the real Sonos port, for tests.
+    public init(requestTimeout: TimeInterval = 1, discoveryTimeout: TimeInterval = 2, simulatedOnly: Bool = false) {
+        self.simulatedOnly = simulatedOnly
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = requestTimeout
         config.timeoutIntervalForResource = requestTimeout
@@ -85,8 +88,10 @@ public final class SonosClient: SonosSpeakers {
             guard let lead = members.first(where: { $0.attribute(forName: "UUID")?.stringValue == id }),
                   let location = lead.attribute(forName: "Location")?.stringValue,
                   let host = hostPort(location) else { return nil }
+            // Invisible: the second speaker of a stereo pair, a Sub, a Boost.
+            let visible = members.filter { $0.attribute(forName: "Invisible")?.stringValue != "1" }
             return SonosGroup(coordinator: host,
-                              rooms: Set(members.compactMap { $0.attribute(forName: "ZoneName")?.stringValue }))
+                              rooms: Set(visible.compactMap { $0.attribute(forName: "ZoneName")?.stringValue }))
         }
     }
 
@@ -99,20 +104,21 @@ public final class SonosClient: SonosSpeakers {
 
     /// Speakers advertise `_sonos._tcp` with their address in the TXT record.
     /// Returns shortly after the answers stop arriving.
-    public func discover() async -> [String] {
+    public func search() async -> SonosSearch {
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_sonos._tcp", domain: nil), using: .tcp)
-        let (updates, feed) = AsyncStream.makeStream(of: [String].self)
+        let (updates, feed) = AsyncStream.makeStream(of: SonosSearch.self)
         browser.browseResultsChangedHandler = { results, _ in
-            feed.yield(results.compactMap { result in
+            feed.yield(SonosSearch(hosts: results.compactMap { result in
                 guard case .bonjour(let txt) = result.metadata else { return nil }
                 return txt["location"].flatMap(Self.hostPort)
-            })
+            }))
         }
         browser.stateUpdateHandler = { state in
             switch state {
             case .waiting(let error), .failed(let error):
                 // Local network access denied or not answered yet ends up here.
                 Log.sonos.failure("discovery unavailable (is Local Network allowed for Susurro?): \(error)")
+                feed.yield(SonosSearch(hosts: [], blocked: true))
                 feed.finish()
             default: break
             }
@@ -125,18 +131,19 @@ public final class SonosClient: SonosSpeakers {
             feed.finish()
         }
         defer { limit.cancel() }
-        var hosts: [String] = []
+        var answer = SonosSearch(hosts: [])
         var settle: Task<Void, Never>?
         for await found in updates {
-            hosts = found
+            answer = found
             settle?.cancel()
-            guard !found.isEmpty else { continue }
+            guard !found.hosts.isEmpty else { continue }
             settle = Task {
                 try? await Task.sleep(for: .milliseconds(300))
                 if !Task.isCancelled { feed.finish() }
             }
         }
         settle?.cancel()
-        return Array(Set(hosts)).sorted()
+        answer.hosts = Set(answer.hosts).filter { !simulatedOnly || !$0.hasSuffix(":1400") }.sorted()
+        return answer
     }
 }

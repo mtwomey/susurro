@@ -11,8 +11,8 @@ import os
 /// - `engine`: model load/download, transcription failures, AI cleanup
 /// - `handsfree`: hands-free session, chunks and joins
 /// - `textHandling`: pre-insert stage, rules, insertion notes
-/// - `sonos`: pausing a Sonos room while recording (hidden setting)
-/// - `macAudio`: muting this Mac's output while recording (hidden setting)
+/// - `sonos`: pausing a Sonos room while recording
+/// - `macAudio`: muting this Mac's output while recording
 ///
 /// Privacy: field text and transcripts are never logged at default level.
 /// `event(_:)` marks its message public, so only pass strings that carry

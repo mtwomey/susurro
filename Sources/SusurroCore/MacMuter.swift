@@ -25,7 +25,7 @@ public protocol OutputDevices: Sendable {
 }
 
 /// Mutes this Mac's own sound output while Susurro records and unmutes it
-/// shortly afterwards (BEA-949). Hidden setting, off unless
+/// shortly afterwards (BEA-949). Off unless
 /// `muteMacWhileDictating` is true; when off, no audio device is touched.
 ///
 /// - The mute flag is used, so the volume never changes. Only devices without

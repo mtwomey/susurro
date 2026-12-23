@@ -28,7 +28,15 @@ final class FakeSpeakers: SonosSpeakers, @unchecked Sendable {
         if down { throw SonosError.unreachable("test") }
     }
 
-    func discover() async -> [String] { locked { _log.append("discover"); return _states.keys.sorted() } }
+    private var _blocked = false
+    /// Local network access refused.
+    var blocked: Bool { get { locked { _blocked } } set { locked { _blocked = newValue } } }
+    func search() async -> SonosSearch {
+        locked {
+            _log.append("discover")
+            return SonosSearch(hosts: _blocked ? [] : _states.keys.sorted(), blocked: _blocked)
+        }
+    }
     func groups(from host: String) async throws -> [SonosGroup] {
         try request("groups \(host)", host)
         return groupList
