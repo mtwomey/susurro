@@ -20,8 +20,8 @@ enum TextInjector {
         // mid-chunk. Numbers only are logged, never text.
         let sink = AXCaretPieceSink(source: CGEventSource(stateID: .combinedSessionState))
         let report = PieceTyper.type(text, into: sink)
-        if report.restored > 0 || report.unresolved > 0 || report.blind > 0 {
-            Log.textHandling.event("typing pieces=\(report.pieces) verified=\(report.verified) restored=\(report.restored) unresolved=\(report.unresolved) blind=\(report.blind)")
+        if report.restored > 0 || report.unresolved > 0 || report.late > 0 || report.blind > 0 {
+            Log.textHandling.event("typing pieces=\(report.pieces) verified=\(report.verified) restored=\(report.restored) unresolved=\(report.unresolved) blind=\(report.blind) late=\(report.late)")
         }
         return report.ok
     }
@@ -62,6 +62,8 @@ enum TextInjector {
             guard let value = AXValueCreate(.cfRange, &range) else { return false }
             return AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, value) == .success
         }
+        func text(in range: Range<Int>) -> String? { field.flatMap { AXFieldText.string($0, in: range) } }
+        func length() -> Int? { field.flatMap { AXFieldText.length($0) } }
         func pause(_ microseconds: UInt32) { usleep(microseconds) }
     }
 

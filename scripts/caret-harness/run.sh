@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 H=./harness
 if [ ! -x "$H" ]; then
   sed 's/@MainActor //; s/^ *@MainActor$//' ../../Sources/SusurroCore/PieceTyper.swift > /tmp/bea914-PieceTyper.swift
-  swiftc -O -swift-version 5 /tmp/bea914-PieceTyper.swift main.swift -o "$H" || exit 1
+  swiftc -O -swift-version 5 /tmp/bea914-PieceTyper.swift ../../Sources/SusurroCore/AXFieldText.swift main.swift -o "$H" || exit 1
 fi
 APP=$1; RUNS=${2:-5}
 case $APP in

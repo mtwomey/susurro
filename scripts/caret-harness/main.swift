@@ -41,6 +41,8 @@ final class Sink: PieceSink {
         var range = CFRange(); guard AXValueGetValue(r as! AXValue, .cfRange, &range), range.length == 0 else { return nil }; return range.location
     }
     func setCaret(_ o: Int) -> Bool { var range = CFRange(location: o, length: 0); return AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, AXValueCreate(.cfRange, &range)!) == .success }
+    func text(in range: Range<Int>) -> String? { AXFieldText.string(field, in: range) }
+    func length() -> Int? { AXFieldText.length(field) }
     func pause(_ us: UInt32) { usleep(us) }
 }
 let sink = Sink(field)
