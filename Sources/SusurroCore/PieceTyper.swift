@@ -80,6 +80,9 @@ public enum PieceTyper {
         /// processed yet (caret still where the piece started). After that
         /// the rest is typed blind.
         public var lateBudgetMicros: UInt32 = 250_000
+        /// Poll interval during that wait. Coarser than `pollMicros`, so the
+        /// time spent in AX calls doesn't stretch the wait far past the budget.
+        public var latePollMicros: UInt32 = 10_000
         public init() {}
     }
 
@@ -245,15 +248,16 @@ public enum PieceTyper {
             }
             if late {
                 // Not processed yet. Wait, and never move the caret forward.
-                guard lateBudget >= tuning.pollMicros else { return .late }
-                lateBudget -= tuning.pollMicros
+                guard lateBudget >= tuning.latePollMicros else { return .late }
+                lateBudget -= tuning.latePollMicros
+                sink.pause(tuning.latePollMicros)
             } else {
                 if waited >= tuning.settleMicros + tuning.dwellMicros * 2 {
                     return sink.caret() == target ? (restoredOnce ? .restored : .verified) : .unresolved
                 }
                 waited += tuning.pollMicros
+                sink.pause(tuning.pollMicros)
             }
-            sink.pause(tuning.pollMicros)
         }
     }
 }
